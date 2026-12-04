@@ -1,0 +1,266 @@
+/* Impor Google Fonts untuk identitas visual CHRONICA (Pixelify Sans, Inter, Roboto Condensed) */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Pixelify+Sans:wght@400;500;600;700&family=Roboto+Condensed:wght@400;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Variabel CSS global dari Design System CHRONICA */
+:root {
+  /* Brand & Accent */
+  --chronica-coral: #EE8D96;
+  --chronica-coral-hover: #F15F6C;
+  --chronica-slate: #7AA4AD;
+  --chronica-yellow: #FFD84D;
+
+  /* Surfaces */
+  --chronica-cream: #FBEAD6;
+  --chronica-cream-soft: #FFF9EF;
+  --chronica-white: #FFFFFF;
+  --chronica-navy: #17152A;
+  --chronica-surface-muted: #F5F0E9;
+
+  /* Text */
+  --chronica-text-primary: #17152A;
+  --chronica-text-secondary: #6D6881;
+  --chronica-text-muted: #444444;
+
+  /* Semantic */
+  --chronica-success: #1E5F29;
+  --chronica-success-bright: #47FF4D;
+  --chronica-danger: #FF6B67;
+  --chronica-danger-bright: #FF474A;
+
+  /* Borders */
+  --chronica-border-subtle: #DDD7D4;
+
+  /* Typography */
+  --font-pixel: "Pixelify Sans", monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-condensed: "Roboto Condensed", sans-serif;
+
+  /* Radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-retro: 0 8px 0 0 #17152A;
+  --shadow-soft-sm: 0 4px 12px rgba(23, 21, 42, 0.10);
+  --shadow-soft-md: 0 10px 24px rgba(23, 21, 42, 0.10);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    color: var(--chronica-text-primary);
+    background-color: var(--chronica-cream-soft);
+  }
+}
+
+@layer utilities {
+  /* Menjaga gambar sprite pixel art tetap tajam tanpa efek blur saat diperbesar */
+  .pixelated {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* Overlay gradien gelap di bagian bawah ilustrasi hero agar teks putih terbaca jelas */
+  .hero-overlay-navy {
+    background: linear-gradient(
+      180deg,
+      rgba(23, 21, 42, 0) 0%,
+      rgba(23, 21, 42, 0.03) 43%,
+      rgba(23, 21, 42, 0.81) 74%,
+      rgba(23, 21, 42, 0.96) 100%
+    );
+  }
+}
+
+@layer components {
+  /* Tombol CTA Primer Desktop (Buat / Host Lobby) */
+  .btn-lobby {
+    @apply inline-flex items-center justify-center rounded-chronica-md bg-chronica-coral px-6 py-4 font-sans text-[19px] font-extrabold text-chronica-creamSoft transition-colors duration-150 hover:bg-chronica-coralHover;
+  }
+
+  /* Tombol CTA Sekunder Desktop (Soal Kustom) */
+  .btn-kustom {
+    @apply inline-flex items-center justify-center rounded-chronica-md bg-chronica-creamSoft px-6 py-4 font-sans text-[19px] font-extrabold text-chronica-textSecondary transition-colors duration-150 hover:bg-chronica-neutralHover;
+  }
+
+  /* Tombol pill Next > pada footer layar proyektor Desktop */
+  .btn-next-desktop {
+    @apply inline-flex items-center justify-center rounded-full bg-chronica-cream px-6 py-2.5 font-pixel text-[24px] font-bold text-chronica-coral transition-colors duration-150 hover:bg-chronica-coralHover hover:text-chronica-cream disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Tombol aksi Mobile terang dengan border retro navy */
+  .btn-mobile-light {
+    @apply inline-flex items-center justify-center rounded-chronica-md border-[3px] border-chronica-navy bg-chronica-cream px-5 py-3 font-pixel text-[18px] font-bold text-chronica-coral transition-colors duration-150 hover:bg-chronica-coralHover hover:text-chronica-cream disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Tombol aksi Mobile coral dengan border retro navy */
+  .btn-mobile-coral {
+    @apply inline-flex items-center justify-center rounded-chronica-md border-[3px] border-chronica-navy bg-chronica-coral px-5 py-3 font-pixel text-[18px] font-bold text-chronica-cream transition-colors duration-150 hover:bg-chronica-cream hover:text-chronica-coral disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Tombol Send > pada layar Voting Mobile */
+  .btn-send-mobile {
+    @apply inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-coral px-5 py-2 font-pixel text-[20px] font-bold text-chronica-creamSoft transition-colors duration-150 hover:bg-chronica-cream hover:text-chronica-coral disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Kartu opsi jawaban pada layar Voting Mobile (Pil) */
+  .pil-option {
+    @apply flex w-full items-center gap-3 rounded-chronica-md border-[3px] border-chronica-navy bg-chronica-white px-4 py-3 text-left font-pixel text-[18px] font-bold text-chronica-coral transition-colors duration-150;
+  }
+
+  .pil-option[data-selected="true"] {
+    @apply bg-chronica-coral text-chronica-creamSoft;
+  }
+
+  .pil-option:disabled {
+    @apply cursor-not-allowed bg-chronica-surfaceMuted text-chronica-textSecondary opacity-60;
+  }
+
+  /* Badge hitung mundur Timer */
+  .timer-badge {
+    @apply inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-yellow px-4 py-1.5 font-pixel text-[20px] font-bold text-chronica-navy;
+  }
+
+  /* Pill penghitung jumlah pemain di Lobby Host */
+  .player-counter-pill {
+    @apply inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-cream px-5 py-2 font-pixel text-[20px] font-bold text-chronica-navy;
+  }
+}
+
+/* Animasi ringan untuk fase reveal jawaban (Tahap 4) */
+@keyframes chronica-fooled-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px) rotate(-2deg);
+  }
+  40% {
+    transform: translateX(6px) rotate(2deg);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes chronica-correct-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-fooled {
+  animation: chronica-fooled-shake 0.55s ease-in-out;
+}
+
+.animate-correct {
+  animation: chronica-correct-pop 0.45s ease-out;
+}
+
+/* Animasi spin 8 frame horizontal pada spritesheet Redspin.png (512x64) */
+@keyframes chronica-sprite-spin {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.animate-sprite-spin {
+  animation: chronica-sprite-spin 0.72s steps(8, end) infinite;
+}
+
+/* Animasi titik antisipasi bergerak (. .. ...) saat menunggu Jawaban Asli */
+@keyframes chronica-dot-bounce {
+  0%, 80%, 100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-6px);
+  }
+}
+
+.suspense-dot {
+  display: inline-block;
+  animation: chronica-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.suspense-dot-2 {
+  animation-delay: 0.2s;
+}
+
+.suspense-dot-3 {
+  animation-delay: 0.4s;
+}
+
+/* Animasi tumpukan peringkat naik dari bawah ke atas pada intro Hasil Akhir */
+@keyframes chronica-stack-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-stack-rise {
+  animation: chronica-stack-rise 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Animasi sorotan Juara #1 saat intro Hasil Akhir */
+@keyframes chronica-spotlight-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-spotlight-pop {
+  animation: chronica-spotlight-pop 0.5s ease-out forwards;
+}
+
+/* Animasi flip/fade halus untuk Kartu Gelar Auto-Flip tiap ~4 detik */
+@keyframes chronica-card-flip {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateY(-18deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+}
+
+.animate-card-flip {
+  animation: chronica-card-flip 0.48s ease-out;
+}

@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Guru — CHRONICA</title>
+  <meta
+    name="description"
+    content="Dashboard Guru CHRONICA untuk mengunduh template, mengunggah soal Excel/CSV, dan memilih paket kuis kelas."
+  >
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232B2D42'/%3E%3Crect x='7' y='7' width='18' height='11' rx='3' fill='%23AC3232'/%3E%3Crect x='8' y='16' width='16' height='9' rx='3' fill='%23F3F1D8'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23FFFFFF'/%3E%3Ccircle cx='20' cy='12' r='2' fill='%23FFFFFF'/%3E%3Ccircle cx='12' cy='12' r='1' fill='%23000000'/%3E%3Ccircle cx='20' cy='12' r='1' fill='%23000000'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/output.css">
+</head>
+<body class="min-h-screen bg-chronica-creamSoft text-chronica-textPrimary antialiased">
+  <!-- Navbar Dashboard Guru -->
+  <header class="sticky top-0 z-40 border-b-2 border-chronica-navy bg-chronica-white">
+    <nav class="mx-auto flex max-w-[1376px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 lg:px-8" aria-label="Navigasi Dashboard Guru">
+      <div class="flex items-center gap-4">
+        <a href="/" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 overflow-hidden">
+            <img
+              src="/assets/sprites/Redspin.png"
+              alt="Maskot CHRONICA"
+              class="pixelated block h-full w-[800%] max-w-none"
+            >
+          </div>
+          <span class="font-sans text-[22px] font-black tracking-tight text-chronica-navy">
+            CHRONICA
+          </span>
+        </a>
+        <span class="hidden rounded-full border border-chronica-navy bg-chronica-cream px-3 py-0.5 text-xs font-bold text-chronica-navy sm:inline-block">
+          Dashboard Guru
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden text-right sm:block">
+          <p id="teacher-name" class="text-sm font-bold text-chronica-navy">Memuat...</p>
+          <p id="teacher-email" class="text-xs text-chronica-textSecondary"></p>
+        </div>
+
+        <a
+          href="/"
+          class="rounded-chronica-sm border-2 border-chronica-slate bg-chronica-white px-3.5 py-2 text-xs font-bold text-chronica-navy transition-colors hover:bg-chronica-cream sm:text-sm"
+        >
+          Beranda
+        </a>
+
+        <button
+          id="dashboard-logout-btn"
+          type="button"
+          class="rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-2 text-xs font-bold text-chronica-creamSoft transition-colors hover:bg-chronica-coralHover sm:text-sm"
+        >
+          Keluar
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="mx-auto max-w-[1376px] space-y-6 px-4 py-8 lg:px-8">
+    <!-- Tab Navigasi Dashboard -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-chronica-navy/15 pb-4">
+      <div class="flex gap-2" role="tablist" aria-label="Menu Dashboard Guru">
+        <button
+          id="tab-btn-quizzes"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tab-panel-quizzes"
+          class="rounded-chronica-md border-2 border-chronica-navy bg-chronica-coral px-5 py-2.5 text-sm font-extrabold text-chronica-creamSoft shadow-soft-sm transition-colors"
+        >
+          Paket Soal
+        </button>
+        <button
+          id="tab-btn-analytics"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tab-panel-analytics"
+          class="rounded-chronica-md border-2 border-chronica-borderSubtle bg-chronica-white px-5 py-2.5 text-sm font-bold text-chronica-textSecondary transition-colors hover:bg-chronica-cream"
+        >
+          Riwayat &amp; Analitik
+        </button>
+      </div>
+
+      <p class="text-xs font-medium text-chronica-textSecondary sm:text-sm">
+        Kelola template bawaan &amp; unggah paket soal berbasis Excel/CSV.
+      </p>
+    </div>
+
+    <!-- Banner Global Dashboard -->
+    <div id="dashboard-banner" class="hidden"></div>
+
+    <!-- TAB 1: PAKET SOAL -->
+    <section id="tab-panel-quizzes" role="tabpanel" aria-labelledby="tab-btn-quizzes" class="space-y-8">
+      <!-- Kartu Unggah Soal Kustom (.xlsx / .csv) -->
+      <section
+        id="upload"
+        class="rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-6 shadow-retro-md lg:p-8"
+      >
+        <div class="flex flex-col justify-between gap-4 border-b border-chronica-borderSubtle pb-5 md:flex-row md:items-center">
+          <div>
+            <span class="inline-block rounded-full bg-chronica-yellow px-3 py-1 text-[11px] font-extrabold tracking-wider text-chronica-navy">
+              SOAL KUSTOM EXCEL / CSV
+            </span>
+            <h1 class="mt-2 font-sans text-[24px] font-bold text-chronica-navy lg:text-[28px]">
+              Unggah Paket Soal Baru
+            </h1>
+            <p class="mt-1 text-sm text-chronica-textSecondary">
+              Unduh template resmi terlebih dahulu, isi soal di Excel/Spreadsheet, lalu unggah file di sini (maks. 2MB).
+            </p>
+          </div>
+
+          <a
+            id="download-template-btn"
+            href="/api/quizzes/template-download"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-chronica-md border-2 border-chronica-navy bg-chronica-cream px-5 py-3 text-sm font-extrabold text-chronica-navy shadow-soft-sm transition-colors hover:bg-chronica-yellow"
+          >
+            <span>Unduh Template (.xlsx)</span>
+          </a>
+        </div>
+
+        <form id="upload-quiz-form" class="mt-6 grid gap-6 lg:grid-cols-12" novalidate>
+          <div class="space-y-4 lg:col-span-5">
+            <div>
+              <label for="quiz-title-input" class="block text-sm font-semibold text-chronica-navy">
+                Judul Paket Soal <span class="text-chronica-danger">*</span>
+              </label>
+              <input
+                id="quiz-title-input"
+                name="title"
+                type="text"
+                required
+                maxlength="120"
+                placeholder="Misal: Kuis Sejarah Kemerdekaan XI IPA"
+                class="mt-1.5 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-4 py-3 text-sm text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+              >
+            </div>
+
+            <div>
+              <label for="quiz-desc-input" class="block text-sm font-semibold text-chronica-navy">
+                Deskripsi Singkat (Opsional)
+              </label>
+              <textarea
+                id="quiz-desc-input"
+                name="description"
+                rows="3"
+                maxlength="300"
+                placeholder="Catatan singkat materi atau kelas target..."
+                class="mt-1.5 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-4 py-3 text-sm text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+              ></textarea>
+            </div>
+
+            <div class="rounded-chronica-md border border-chronica-slate/40 bg-chronica-surfaceMuted p-3.5 text-xs leading-relaxed text-chronica-textSecondary">
+              <p class="font-bold text-chronica-navy">Kolom wajib di file template:</p>
+              <p class="mt-1">
+                <code>no</code>, <code>pertanyaan</code> (maks 500 karakter), <code>jawaban_benar</code> (maks 80 karakter), dan <code>pembahasan</code> (opsional).
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col justify-between gap-4 lg:col-span-7">
+            <div>
+              <label for="quiz-file-input" class="block text-sm font-semibold text-chronica-navy">
+                File Soal (.xlsx atau .csv) <span class="text-chronica-danger">*</span>
+              </label>
+
+              <div
+                id="drop-zone"
+                tabindex="0"
+                role="button"
+                aria-label="Seret dan lepas file .xlsx atau .csv di sini, atau tekan untuk memilih file"
+                class="mt-1.5 flex min-h-[190px] cursor-pointer flex-col items-center justify-center rounded-chronica-xl border-2 border-dashed border-chronica-navy/50 bg-chronica-neutralPlaceholder/35 p-6 text-center transition-colors hover:border-chronica-coralHover hover:bg-chronica-cream/60 focus:border-chronica-coralHover focus:outline-none"
+              >
+                <input
+                  id="quiz-file-input"
+                  name="file"
+                  type="file"
+                  accept=".xlsx,.csv"
+                  class="sr-only"
+                >
+                <p class="font-pixel text-[24px] font-bold text-chronica-navy">
+                  DRAG &amp; DROP FILE DI SINI
+                </p>
+                <p class="mt-1 text-sm text-chronica-textSecondary">
+                  atau klik area ini untuk memilih file <strong>.xlsx</strong> / <strong>.csv</strong> (maks. 2MB)
+                </p>
+                <span
+                  id="selected-file-label"
+                  class="mt-4 inline-block rounded-full border border-chronica-navy/25 bg-chronica-white px-4 py-1.5 text-xs font-bold text-chronica-navy"
+                >
+                  Belum ada file dipilih
+                </span>
+              </div>
+            </div>
+
+            <div id="upload-banner" class="hidden"></div>
+
+            <div class="flex flex-wrap items-center justify-end gap-3">
+              <button
+                id="reset-upload-btn"
+                type="button"
+                class="rounded-chronica-md border-2 border-chronica-borderSubtle bg-chronica-white px-5 py-3 text-sm font-bold text-chronica-textSecondary transition-colors hover:bg-chronica-surfaceMuted"
+              >
+                Reset Form
+              </button>
+              <button
+                id="upload-submit-btn"
+                type="submit"
+                class="btn-lobby border-2 border-chronica-navy px-6 py-3 text-sm shadow-soft-sm"
+              >
+                Unggah &amp; Simpan Paket Soal
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Pustaka Paket Soal -->
+      <section aria-labelledby="quiz-library-heading" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="quiz-library-heading" class="font-sans text-[24px] font-bold text-chronica-navy">
+              Pustaka Paket Soal
+            </h2>
+            <p class="text-sm text-chronica-textSecondary">
+              Pilih paket template bawaan atau soal kustom Anda untuk melihat pratinjau maupun memulai lobby.
+            </p>
+          </div>
+          <span
+            id="quiz-total-badge"
+            class="rounded-full border border-chronica-navy bg-chronica-cream px-4 py-1.5 font-pixel text-[16px] font-bold text-chronica-navy"
+          >
+            0 Paket Soal
+          </span>
+        </div>
+
+        <div id="quiz-list-container" class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <!-- Daftar kartu paket soal diisi secara dinamis melalui DOM API -->
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 2: RIWAYAT & ANALITIK -->
+    <section
+      id="tab-panel-analytics"
+      role="tabpanel"
+      aria-labelledby="tab-btn-analytics"
+      class="hidden space-y-6"
+    >
+      <!-- Tampilan Daftar Riwayat Sesi -->
+      <section
+        id="analytics-history-view"
+        class="rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-6 shadow-retro-md lg:p-8"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-chronica-borderSubtle pb-5">
+          <div>
+            <span class="inline-block rounded-full bg-chronica-yellow px-3 py-1 text-[11px] font-extrabold tracking-wider text-chronica-navy">
+              ANALITIK PEMBELAJARAN
+            </span>
+            <h2 class="mt-2 font-sans text-[24px] font-bold text-chronica-navy lg:text-[28px]">
+              Riwayat Sesi Permainan
+            </h2>
+            <p class="mt-1 text-sm text-chronica-textSecondary">
+              Pilih sesi kelas yang telah selesai untuk melihat analisis miskonsepsi soal, kreativitas siswa, dan unduh laporan Excel.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <span
+              id="analytics-session-count"
+              class="rounded-full border border-chronica-navy bg-chronica-cream px-4 py-1.5 font-pixel text-[16px] font-bold text-chronica-navy"
+            >
+              0 Sesi
+            </span>
+            <button
+              id="analytics-refresh-btn"
+              type="button"
+              class="rounded-chronica-sm border-2 border-chronica-slate bg-chronica-white px-4 py-2 text-xs font-bold text-chronica-navy transition-colors hover:bg-chronica-cream sm:text-sm"
+            >
+              Muat Ulang
+            </button>
+          </div>
+        </div>
+
+        <div id="analytics-sessions-container" class="mt-6 space-y-3">
+          <!-- Daftar riwayat sesi diisi aman via DOM API -->
+        </div>
+      </section>
+
+      <!-- Tampilan Detail Analitik Sesi -->
+      <section id="analytics-detail-view" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-5 shadow-soft-md">
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              id="analytics-back-btn"
+              type="button"
+              class="rounded-chronica-sm border-2 border-chronica-navy bg-chronica-cream px-4 py-2 text-sm font-bold text-chronica-navy transition-colors hover:bg-chronica-yellow"
+            >
+              &larr; Kembali ke Riwayat
+            </button>
+            <div>
+              <h2 id="analytics-detail-title" class="font-sans text-[20px] font-bold text-chronica-navy">
+                Detail Sesi
+              </h2>
+              <p id="analytics-detail-meta" class="text-xs text-chronica-textSecondary"></p>
+            </div>
+          </div>
+
+          <a
+            id="analytics-export-btn"
+            href="#"
+            class="inline-flex items-center justify-center rounded-chronica-md border-2 border-chronica-navy bg-chronica-coral px-5 py-2.5 text-sm font-extrabold text-chronica-creamSoft shadow-soft-sm transition-colors hover:bg-chronica-coralHover"
+          >
+            Export Excel (.xlsx)
+          </a>
+        </div>
+
+        <!-- Ringkasan KPI Sesi -->
+        <div id="analytics-summary-grid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <!-- 4 Kartu KPI diisi via DOM API -->
+        </div>
+
+        <!-- Rekap Nilai & Kreativitas Siswa -->
+        <section class="rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-6 shadow-soft-md">
+          <h3 class="font-sans text-[20px] font-bold text-chronica-navy">
+            Rekap Nilai &amp; Kreativitas Siswa
+          </h3>
+          <p class="mt-1 text-xs text-chronica-textSecondary">
+            Menampilkan peringkat akhir, akurasi menebak benar, jumlah menipu teman, dan jawaban palsu paling kreatif milik tiap siswa.
+          </p>
+          <div id="analytics-students-container" class="mt-4 overflow-x-auto">
+            <!-- Tabel rekap siswa diisi via DOM API -->
+          </div>
+        </section>
+
+        <!-- Analisis Per Soal & Miskonsepsi -->
+        <section class="rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-6 shadow-soft-md">
+          <h3 class="font-sans text-[20px] font-bold text-chronica-navy">
+            Analisis Per Soal &amp; Miskonsepsi Kelas
+          </h3>
+          <p class="mt-1 text-xs text-chronica-textSecondary">
+            Persentase siswa menjawab benar vs terkecoh, beserta jawaban palsu yang paling sering dipilih siswa sebagai indikator miskonsepsi.
+          </p>
+          <div id="analytics-questions-container" class="mt-4 space-y-4">
+            <!-- Kartu analisis per soal diisi via DOM API -->
+          </div>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <!-- Modal Pratinjau & Edit Daftar Soal -->
+  <div
+    id="preview-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-chronica-navy/70 p-4 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="preview-modal-title"
+  >
+    <div class="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-chronica-2xl border-[3px] border-chronica-navy bg-chronica-creamSoft shadow-retro-lg">
+      <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-chronica-navy/15 bg-chronica-white px-6 py-4">
+        <div class="min-w-0 flex-1">
+          <span
+            id="preview-modal-badge"
+            class="inline-block rounded-full bg-chronica-cream px-3 py-0.5 text-[11px] font-extrabold text-chronica-navy"
+          >
+            PRATINJAU SOAL
+          </span>
+          <h3 id="preview-modal-title" class="mt-1.5 font-sans text-[22px] font-bold text-chronica-navy">
+            Judul Paket Soal
+          </h3>
+          <p id="preview-modal-meta" class="text-xs text-chronica-textSecondary"></p>
+        </div>
+
+        <div id="preview-modal-actions" class="flex shrink-0 flex-wrap items-center gap-2">
+          <!-- Tombol aksi modal (Edit Soal / Duplikat & Edit / Simpan / Batal / Tutup) diisi via DOM API -->
+        </div>
+      </div>
+
+      <div id="preview-modal-banner" class="mx-6 mt-4 hidden"></div>
+
+      <div id="preview-modal-list" class="flex-1 space-y-3 overflow-y-auto p-6">
+        <!-- Daftar butir soal / form editor diisi aman via DOM API -->
+      </div>
+
+      <div
+        id="preview-modal-footer"
+        class="hidden flex-wrap items-center justify-between gap-3 border-t-2 border-chronica-navy/15 bg-chronica-white px-6 py-3.5"
+      >
+        <!-- Footer mode edit (+ Tambah Soal & penghitung soal) diisi via DOM API -->
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>

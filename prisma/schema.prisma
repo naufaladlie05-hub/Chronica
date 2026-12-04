@@ -1,0 +1,120 @@
+// Skema Database PostgreSQL CHRONICA menggunakan Prisma ORM
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Akun Guru / Dosen (Host permainan dan pengelola kuis)
+model Teacher {
+  id           String        @id @default(cuid())
+  fullName     String
+  email        String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  quizzes      Quiz[]
+  sessions     GameSession[]
+}
+
+// Paket soal kuis (bisa berupa template bawaan sistem atau unggahan kustom guru)
+model Quiz {
+  id          String        @id @default(cuid())
+  title       String
+  description String?
+  isTemplate  Boolean       @default(false) // true = paket soal bawaan sistem
+  teacherId   String?                       // null jika paket soal template bawaan
+  teacher     Teacher?      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  questions   Question[]
+  sessions    GameSession[]
+  createdAt   DateTime      @default(now())
+}
+
+// Butir pertanyaan di dalam suatu paket kuis
+model Question {
+  id            String     @id @default(cuid())
+  quizId        String
+  quiz          Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  orderIndex    Int
+  questionText  String
+  correctAnswer String
+  explanation   String?
+  roundLogs     RoundLog[]
+}
+
+// Riwayat sesi permainan multiplayer yang telah dijalankan
+model GameSession {
+  id           String          @id @default(cuid())
+  pin          String
+  quizId       String
+  quiz         Quiz            @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  teacherId    String
+  teacher      Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  timerEnabled Boolean         @default(true)
+  status       String          @default("COMPLETED") // COMPLETED | ABORTED
+  startedAt    DateTime        @default(now())
+  endedAt      DateTime?
+  players      SessionPlayer[]
+  rounds       RoundLog[]
+}
+
+// Data statistik dan skor akhir tiap siswa dalam satu sesi permainan
+model SessionPlayer {
+  id                String            @id @default(cuid())
+  sessionId         String
+  session           GameSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  nickname          String
+  colorPaletteId    String
+  finalScore        Int               @default(0)
+  finalRank         Int               @default(0)
+  correctCount      Int               @default(0)
+  wrongCount        Int               @default(0)
+  fooledOthersCount Int               @default(0) // Berapa kali berhasil menipu pemain lain
+  fooledByCount     Int               @default(0) // Berapa kali tertipu jawaban palsu
+  avgAnswerMs       Int               @default(0) // Rata-rata kecepatan tebak benar (ms)
+  awardTitle        String?                       // Julukan akhir (misal: Raja Tipu)
+  decoys            DecoySubmission[]
+  votes             VoteRecord[]
+}
+
+// Catatan hasil per ronde (soal) untuk analitik miskonsepsi kelas
+model RoundLog {
+  id           String            @id @default(cuid())
+  sessionId    String
+  session      GameSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId   String
+  question     Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  roundNumber  Int
+  correctCount Int               @default(0)
+  fooledCount  Int               @default(0)
+  decoys       DecoySubmission[]
+  votes        VoteRecord[]
+}
+
+// Jawaban palsu yang diketik siswa pada fase menulis tipuan
+model DecoySubmission {
+  id             String        @id @default(cuid())
+  roundLogId     String
+  roundLog       RoundLog      @relation(fields: [roundLogId], references: [id], onDelete: Cascade)
+  playerId       String
+  player         SessionPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  rawText        String        // Teks asli ketikan siswa
+  normalizedText String        // Teks hasil normalisasi untuk penggabungan (merging)
+  wasSelected    Boolean       @default(false) // Masuk maksimal 5 opsi yang ditampilkan
+  victimsCount   Int           @default(0)     // Jumlah pemain yang terkecoh jawaban ini
+}
+
+// Rekaman pilihan voting siswa pada setiap ronde
+model VoteRecord {
+  id             String        @id @default(cuid())
+  roundLogId     String
+  roundLog       RoundLog      @relation(fields: [roundLogId], references: [id], onDelete: Cascade)
+  voterId        String
+  voter          SessionPlayer @relation(fields: [voterId], references: [id], onDelete: Cascade)
+  chosenText     String
+  isCorrect      Boolean
+  responseTimeMs Int
+  pointsEarned   Int
+}

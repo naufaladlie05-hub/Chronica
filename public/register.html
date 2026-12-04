@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Buat Akun Guru — CHRONICA</title>
+  <meta
+    name="description"
+    content="Daftarkan akun guru CHRONICA untuk mengunggah soal Excel/CSV dan memantau analitik pembelajaran kelas."
+  >
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232B2D42'/%3E%3Crect x='7' y='7' width='18' height='11' rx='3' fill='%23AC3232'/%3E%3Crect x='8' y='16' width='16' height='9' rx='3' fill='%23F3F1D8'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23FFFFFF'/%3E%3Ccircle cx='20' cy='12' r='2' fill='%23FFFFFF'/%3E%3Ccircle cx='12' cy='12' r='1' fill='%23000000'/%3E%3Ccircle cx='20' cy='12' r='1' fill='%23000000'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/output.css">
+</head>
+<body class="min-h-screen bg-chronica-creamSoft text-chronica-textPrimary antialiased">
+  <main class="grid min-h-screen lg:grid-cols-2">
+    <!-- Panel Ilustrasi Pixel Art (Kiri pada Desktop) -->
+    <section class="relative hidden flex-col justify-between overflow-hidden bg-chronica-navy p-12 text-chronica-creamSoft lg:flex">
+      <img
+        src="/assets/bg/hero-pixel.png"
+        alt="Latar Belakang Pixel Art CHRONICA"
+        class="pixelated absolute inset-0 h-full w-full object-cover opacity-80"
+      >
+      <div class="hero-overlay-navy absolute inset-0"></div>
+
+      <div class="relative z-10 flex items-center justify-between">
+        <a href="/" class="inline-flex items-center gap-3">
+          <div class="h-10 w-10 overflow-hidden">
+            <img
+              src="/assets/sprites/Redspin.png"
+              alt="Maskot CHRONICA"
+              class="pixelated block h-full w-[800%] max-w-none"
+            >
+          </div>
+          <span class="font-sans text-[24px] font-black tracking-tight text-chronica-creamSoft">
+            CHRONICA
+          </span>
+        </a>
+        <span class="rounded-full border border-chronica-cream/40 bg-chronica-navy/70 px-3.5 py-1 text-[12px] font-extrabold tracking-widest text-chronica-yellow">
+          PENDAFTARAN GURU
+        </span>
+      </div>
+
+      <div class="relative z-10 max-w-lg space-y-6">
+        <h1 class="font-sans text-[44px] font-bold leading-[1.15] text-chronica-creamSoft">
+          Kelas seru dimulai dari kamu.
+        </h1>
+        <p class="text-[16px] leading-relaxed text-chronica-cream/90">
+          Daftar gratis untuk langsung mengakses paket soal bawaan, mengunggah soal kustom lewat template Excel, dan menyelenggarakan kuis interaktif tanpa instalasi di perangkat siswa.
+        </p>
+      </div>
+    </section>
+
+    <!-- Panel Form Registrasi (Kanan) -->
+    <section class="flex flex-col justify-center px-5 py-10 sm:px-10 lg:px-16">
+      <div class="mx-auto w-full max-w-md">
+        <div class="mb-6 flex items-center justify-between lg:hidden">
+          <a href="/" class="inline-flex items-center gap-2.5">
+            <div class="h-8 w-8 overflow-hidden">
+              <img
+                src="/assets/sprites/Redspin.png"
+                alt="Maskot CHRONICA"
+                class="pixelated block h-full w-[800%] max-w-none"
+              >
+            </div>
+            <span class="font-sans text-[20px] font-black text-chronica-navy">CHRONICA</span>
+          </a>
+          <a href="/" class="text-sm font-semibold text-chronica-textSecondary hover:text-chronica-navy">
+            &larr; Beranda
+          </a>
+        </div>
+
+        <div class="rounded-chronica-2xl border-2 border-chronica-navy bg-chronica-white p-7 shadow-soft-md sm:p-9">
+          <div class="flex items-center justify-between">
+            <span class="rounded-full bg-chronica-cream px-3 py-1 text-[12px] font-extrabold tracking-wider text-chronica-coralHover">
+              AKUN GURU
+            </span>
+            <a href="/" class="hidden text-xs font-semibold text-chronica-textSecondary hover:text-chronica-navy lg:inline">
+              &larr; Kembali ke Beranda
+            </a>
+          </div>
+
+          <h2 class="mt-4 font-sans text-[30px] font-bold leading-tight text-chronica-navy sm:text-[34px]">
+            Buat akun guru
+          </h2>
+          <p class="mt-1.5 text-[14px] text-chronica-textSecondary">
+            Lengkapi data berikut untuk mulai membuat lobby dan soal kustom.
+          </p>
+
+          <div id="auth-banner" class="mt-5 hidden"></div>
+
+          <form id="register-form" class="mt-6 space-y-4" novalidate>
+            <div>
+              <label for="register-name" class="block text-[14px] font-semibold text-chronica-navy">
+                Nama Lengkap
+              </label>
+              <input
+                id="register-name"
+                name="fullName"
+                type="text"
+                required
+                autocomplete="name"
+                placeholder="Misal: Ibu Siti Nurhaliza, S.Pd."
+                class="mt-1.5 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-4 py-3 text-[15px] text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+              >
+            </div>
+
+            <div>
+              <label for="register-email" class="block text-[14px] font-semibold text-chronica-navy">
+                Email Guru
+              </label>
+              <input
+                id="register-email"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="guru@sekolah.sch.id"
+                class="mt-1.5 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-4 py-3 text-[15px] text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+              >
+            </div>
+
+            <div>
+              <label for="register-password" class="block text-[14px] font-semibold text-chronica-navy">
+                Kata Sandi
+              </label>
+              <div class="relative mt-1.5">
+                <input
+                  id="register-password"
+                  name="password"
+                  type="password"
+                  required
+                  autocomplete="new-password"
+                  placeholder="Minimal 8 karakter (huruf & angka)"
+                  class="w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white py-3 pl-4 pr-20 text-[15px] text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+                >
+                <button
+                  type="button"
+                  data-toggle-password="register-password"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-chronica-sm px-2.5 py-1 text-xs font-bold text-chronica-textSecondary transition-colors hover:bg-chronica-cream hover:text-chronica-navy"
+                >
+                  Lihat
+                </button>
+              </div>
+              <p class="mt-1 text-[12px] text-chronica-textSecondary">
+                Minimal 8 karakter dengan kombinasi huruf dan angka.
+              </p>
+            </div>
+
+            <div>
+              <label for="register-confirm" class="block text-[14px] font-semibold text-chronica-navy">
+                Konfirmasi Kata Sandi
+              </label>
+              <div class="relative mt-1.5">
+                <input
+                  id="register-confirm"
+                  name="confirmPassword"
+                  type="password"
+                  required
+                  autocomplete="new-password"
+                  placeholder="Ulangi kata sandi"
+                  class="w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white py-3 pl-4 pr-20 text-[15px] text-chronica-navy placeholder:text-chronica-textSecondary/60 focus:border-chronica-coral focus:outline-none"
+                >
+                <button
+                  type="button"
+                  data-toggle-password="register-confirm"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-chronica-sm px-2.5 py-1 text-xs font-bold text-chronica-textSecondary transition-colors hover:bg-chronica-cream hover:text-chronica-navy"
+                >
+                  Lihat
+                </button>
+              </div>
+            </div>
+
+            <label for="register-terms" class="flex cursor-pointer items-start gap-2.5 pt-1 text-[13px] text-chronica-textSecondary">
+              <input
+                id="register-terms"
+                name="terms"
+                type="checkbox"
+                class="mt-0.5 h-4 w-4 shrink-0 rounded border-chronica-borderSubtle text-chronica-coral focus:ring-chronica-coral"
+              >
+              <span>
+                Saya menyetujui Syarat &amp; Ketentuan penggunaan CHRONICA untuk keperluan pembelajaran kelas.
+              </span>
+            </label>
+
+            <button
+              id="register-submit-btn"
+              type="submit"
+              class="btn-lobby mt-2 w-full border-2 border-chronica-navy shadow-soft-sm"
+            >
+              Buat Akun &rarr;
+            </button>
+          </form>
+
+          <p class="mt-6 text-center text-[14px] text-chronica-textSecondary">
+            Sudah memiliki akun guru?
+            <a href="/login.html" class="font-bold text-chronica-coralHover hover:underline">
+              Login di sini
+            </a>
+          </p>
+
+          <aside class="mt-5 rounded-chronica-md border border-chronica-slate/40 bg-chronica-surfaceMuted p-3.5 text-[12px] leading-relaxed text-chronica-textSecondary">
+            <strong class="text-chronica-navy">Catatan untuk Siswa:</strong> Murid tidak perlu mendaftar akun. Cukup masuk via PIN atau QR Code dari halaman beranda.
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/auth.js"></script>
+</body>
+</html>
