@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  deleteSession,
   exportSessionExcel,
   getSessionAnalytics,
   listSessions,
@@ -14,5 +15,6 @@ router.use(requireAuth);
 router.get("/", listSessions);
 router.get("/:id/analytics", getSessionAnalytics);
 router.get("/:id/export", exportSessionExcel);
+router.delete("/:id", deleteSession);
 
 export default router;

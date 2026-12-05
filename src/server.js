@@ -6,13 +6,34 @@ import { Server } from "socket.io";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
 import { env, validateEnv } from "./config/env.js";
 import { checkDatabaseConnection, prisma } from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import quizRoutes from "./routes/quizRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
-import { saveCompletedSession } from "./controllers/analyticsController.js";
+import studentRoutes from "./routes/studentRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
+import {
+  saveCompletedExploreSession,
+  saveCompletedSession,
+} from "./controllers/analyticsController.js";
 import { registerSocketHandlers } from "./game/socketHandler.js";
+import { registerExploreSocketHandlers } from "./game/exploreSocketHandler.js";
+import {
+  clearAllRooms,
+  getRoom,
+  setExternalPinChecker,
+  startRoomSweeper,
+  stopRoomSweeper,
+} from "./game/roomManager.js";
+import {
+  clearAllExploreRooms,
+  getExploreRoom,
+  hasExploreRoom,
+  startExploreRoomSweeper,
+  stopExploreRoomSweeper,
+} from "./game/exploreEngine.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,17 +46,43 @@ const app = express();
 app.set("trust proxy", 1);
 const httpServer = http.createServer(app);
 
+// Menentukan origin CORS aman untuk produksi HTTPS (Render + localhost WebView Android)
+function buildCorsOriginConfig() {
+  if (env.NODE_ENV !== "production") {
+    return true;
+  }
+
+  const allowedOrigins = new Set(
+    [env.BASE_URL, env.CLIENT_URL]
+      .flatMap((raw) => String(raw || "").split(","))
+      .map((item) => item.trim().replace(/\/+$/, ""))
+      .filter(Boolean)
+  );
+  const localWebviewOriginRe = /^http:\/\/(localhost|127\.0\.0\.1):(8089|809[0-6])$/;
+
+  return (reqOrigin, callback) => {
+    if (!reqOrigin) {
+      return callback(null, true);
+    }
+    const cleanOrigin = String(reqOrigin).trim().replace(/\/+$/, "");
+    if (allowedOrigins.has(cleanOrigin) || localWebviewOriginRe.test(cleanOrigin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  };
+}
+
+const corsOrigin = buildCorsOriginConfig();
+
 // Inisialisasi Socket.IO dalam server HTTP yang sama dengan Express
 const io = new Server(httpServer, {
   cors: {
-    origin: env.NODE_ENV === "production" ? env.BASE_URL : true,
+    origin: corsOrigin,
     credentials: true,
   },
 });
 
 // Middleware keamanan dan parser request HTTP
-// Catatan: contentSecurityPolicy dinonaktifkan sementara agar Google Fonts dan script modular frontend
-// berjalan mulus, dan akan dikonfigurasi final di Tahap 6.
 app.use(
   helmet({
     contentSecurityPolicy: false,
@@ -43,7 +90,7 @@ app.use(
 );
 app.use(
   cors({
-    origin: env.NODE_ENV === "production" ? env.BASE_URL : true,
+    origin: corsOrigin,
     credentials: true,
   })
 );
@@ -62,18 +109,76 @@ app.get("/api/health", async (_req, res) => {
     data: {
       status: "ok",
       app: "CHRONICA",
-      stage: 6,
+      stage: 11,
       environment: env.NODE_ENV,
       database,
+      aiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     },
   });
 });
 
-// Rute REST API Autentikasi Guru, Manajemen Paket Kuis, & Analitik Sesi
+const roomInfoLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    return res.status(429).json({
+      success: false,
+      error: "Terlalu banyak percobaan cek PIN. Tunggu sebentar lalu coba kembali.",
+    });
+  },
+});
+
+// Endpoint deteksi mode lobby berdasarkan PIN 4 huruf (digunakan Flutter Mobile & Web)
+app.get("/api/rooms/:pin/info", roomInfoLimiter, (req, res) => {
+  const pin = String(req.params.pin || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(pin)) {
+    return res.status(400).json({
+      success: false,
+      error: "PIN lobby harus berupa 4 huruf/angka.",
+    });
+  }
+
+  const deceptionRoom = getRoom(pin);
+  if (deceptionRoom) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        pin: deceptionRoom.pin,
+        mode: "DECEPTION",
+        quizTitle: deceptionRoom.quiz?.title || "Paket Kuis",
+        status: deceptionRoom.phase,
+      },
+    });
+  }
+
+  const exploreRoom = getExploreRoom(pin);
+  if (exploreRoom) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        pin: exploreRoom.pin,
+        mode: "EXPLORATION",
+        quizTitle: exploreRoom.quiz?.title || "Paket Eksplorasi",
+        status: exploreRoom.phase,
+      },
+    });
+  }
+
+  return res.status(404).json({
+    success: false,
+    error: "Lobby dengan PIN tersebut tidak ditemukan.",
+  });
+});
+
+// Rute REST API Guru, Paket Kuis, Analitik, Akun Siswa, & AI Gemini
 app.use("/api/auth", authRoutes);
 app.use("/api/quizzes", quizRoutes);
 app.use("/api/sessions", analyticsRoutes);
+app.use("/api/students", studentRoutes);
+app.use("/api/ai", aiRoutes);
 
 // Handler 404 khusus endpoint /api agar selalu mengembalikan JSON konsisten
 app.use("/api", (_req, res) => {
@@ -95,22 +200,48 @@ app.use((err, req, res, next) => {
   return next(err);
 });
 
-// Mendaftarkan seluruh listener & emitter Socket.IO real-time gameplay + simpan sesi ke DB
+// Hubungkan pemeriksa PIN lintas mode & nyalakan TTL sweeper room
+setExternalPinChecker(hasExploreRoom);
+startRoomSweeper();
+startExploreRoomSweeper();
+
+// Mendaftarkan seluruh listener Socket.IO Mode Tipu-Tipu (Fase 1) & Mode Eksplorasi 2D (Fase 2)
 registerSocketHandlers(io, {
   onSessionFinished: saveCompletedSession,
+});
+registerExploreSocketHandlers(io, {
+  onExploreSessionFinished: saveCompletedExploreSession,
 });
 
 // Menjalankan server HTTP + Socket.IO pada port konfigurasi
 const server = httpServer.listen(env.PORT, () => {
-  console.log(`[CHRONICA] Server Tahap 6 (Siap Produksi) berjalan di http://localhost:${env.PORT}`);
+  console.log(
+    `[CHRONICA] Server Tahap 11 berjalan di http://localhost:${env.PORT}`
+  );
 });
 
-// Menutup koneksi HTTP dan Prisma secara bersih saat proses dihentikan
+// Menutup koneksi HTTP, Socket.IO, timer sweeper, dan Prisma secara bersih saat proses dihentikan
 async function gracefulShutdown(signal) {
   console.log(`[CHRONICA] Menerima sinyal ${signal}, menutup server...`);
-  server.close(async () => {
-    await prisma.$disconnect();
+  stopRoomSweeper();
+  stopExploreRoomSweeper();
+  clearAllRooms();
+  clearAllExploreRooms();
+
+  const forceExitTimer = setTimeout(() => {
     process.exit(0);
+  }, 5000);
+  if (typeof forceExitTimer.unref === "function") {
+    forceExitTimer.unref();
+  }
+
+  io.close();
+  server.close(async () => {
+    try {
+      await prisma.$disconnect();
+    } finally {
+      process.exit(0);
+    }
   });
 }
 

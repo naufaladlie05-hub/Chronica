@@ -1,5 +1,5 @@
-/* Impor Google Fonts untuk identitas visual CHRONICA (Pixelify Sans, Inter, Roboto Condensed) */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Pixelify+Sans:wght@400;500;600;700&family=Roboto+Condensed:wght@400;700&display=swap");
+/* Impor Google Fonts untuk identitas visual CHRONICA (Chakra Petch, JetBrains Mono, Inter, Roboto Condensed) */
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&family=Roboto+Condensed:wght@400;700&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -35,7 +35,8 @@
   --chronica-border-subtle: #DDD7D4;
 
   /* Typography */
-  --font-pixel: "Pixelify Sans", monospace;
+  --font-pixel: "Chakra Petch", sans-serif;
+  --font-mono-pin: "JetBrains Mono", monospace;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-condensed: "Roboto Condensed", sans-serif;
 
@@ -81,9 +82,9 @@
 }
 
 @layer components {
-  /* Tombol CTA Primer Desktop (Buat / Host Lobby) */
+  /* Tombol CTA Primer Desktop (Buat / Host Lobby) — kontras tinggi WCAG AA */
   .btn-lobby {
-    @apply inline-flex items-center justify-center rounded-chronica-md bg-chronica-coral px-6 py-4 font-sans text-[19px] font-extrabold text-chronica-creamSoft transition-colors duration-150 hover:bg-chronica-coralHover;
+    @apply inline-flex items-center justify-center rounded-chronica-md bg-[#D94B5C] px-6 py-4 font-sans text-[19px] font-extrabold text-chronica-creamSoft transition-colors duration-150 hover:bg-[#C33B4C];
   }
 
   /* Tombol CTA Sekunder Desktop (Soal Kustom) */
@@ -126,7 +127,7 @@
 
   /* Badge hitung mundur Timer */
   .timer-badge {
-    @apply inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-yellow px-4 py-1.5 font-pixel text-[20px] font-bold text-chronica-navy;
+    @apply inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-yellow px-4 py-1.5 font-monoPin text-[20px] font-extrabold tracking-wider text-chronica-navy;
   }
 
   /* Pill penghitung jumlah pemain di Lobby Host */
@@ -263,4 +264,211 @@
 
 .animate-card-flip {
   animation: chronica-card-flip 0.48s ease-out;
+}
+
+/* ================= MODE GELAP (DARK MODE CHRONICA) ================= */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #12101B;
+  color: #FAF6F4;
+}
+
+html.dark .bg-chronica-cream,
+html.dark .bg-chronica-creamSoft,
+html.dark .bg-chronica-creamSoft\/95,
+html.dark .bg-chronica-creamSoft\/90,
+html.dark .bg-chronica-creamSoft\/80,
+html.dark .bg-chronica-creamSoft\/60,
+html.dark .bg-chronica-cream\/60,
+html.dark .bg-chronica-cream\/50 {
+  background-color: #12101B;
+}
+
+html.dark .border-dashed.border-chronica-slate {
+  background-color: #1A1726 !important;
+  border-color: #6F6996 !important;
+  color: #E2DFEE !important;
+}
+
+html.dark .bg-chronica-yellow\/35,
+html.dark .bg-chronica-yellow\/40 {
+  background-color: rgba(255, 216, 77, 0.22);
+  color: #FFD84D;
+  border-color: #FFD84D;
+}
+
+html.dark .text-\[\#9E1C1A\] {
+  color: #FCA5A5;
+}
+
+html.dark header.bg-chronica-creamSoft\/95,
+html.dark header.bg-chronica-creamSoft\/90,
+html.dark header.bg-chronica-white {
+  background-color: #1A1726;
+}
+
+html.dark .bg-chronica-white {
+  background-color: #221F33;
+}
+
+html.dark .bg-chronica-surfaceMuted,
+html.dark .bg-chronica-neutralPlaceholder\/35 {
+  background-color: #1A1726;
+}
+
+html.dark .bg-chronica-navy {
+  background-color: #1A1726;
+}
+
+html.dark .bg-\[\#EEF6F8\] {
+  background-color: #1B2B36;
+}
+
+html.dark .bg-\[\#ECFDF0\] {
+  background-color: #152E22;
+}
+
+html.dark .bg-\[\#FFF5F5\],
+html.dark .bg-\[\#FFF0F0\] {
+  background-color: #351B20;
+}
+
+html.dark .text-chronica-textPrimary,
+html.dark .text-chronica-navy {
+  color: #FAF6F4;
+}
+
+html.dark .text-chronica-textSecondary {
+  color: #C4C0D4;
+}
+
+html.dark .text-chronica-textMuted {
+  color: #D5D1E3;
+}
+
+html.dark .text-chronica-coralHover {
+  color: #FF8A95;
+}
+
+html.dark .text-chronica-coral {
+  color: #F6949D;
+}
+
+html.dark .text-chronica-success {
+  color: #6EE7B7;
+}
+
+html.dark .text-chronica-danger {
+  color: #FCA5A5;
+}
+
+/* Pastikan elemen berlatar kuning terang selalu memiliki tinta gelap kontras tinggi */
+html.dark .bg-chronica-yellow,
+html.dark .bg-chronica-yellow .text-chronica-navy,
+html.dark .timer-badge {
+  background-color: #FFD84D;
+  color: #17152A !important;
+  border-color: #17152A;
+}
+
+/* Pastikan teks pada tombol CTA coral & danger tetap putih bersih kontras tinggi */
+html.dark .btn-lobby,
+html.dark .bg-chronica-coral.text-chronica-creamSoft,
+html.dark .bg-chronica-danger.text-chronica-creamSoft,
+html.dark .bg-chronica-navy.text-chronica-creamSoft {
+  color: #FFF9EF;
+}
+
+html.dark .btn-kustom {
+  background-color: #221F33;
+  color: #FAF6F4;
+}
+
+html.dark .btn-kustom:hover {
+  background-color: #2E2A45;
+}
+
+html.dark .player-counter-pill {
+  background-color: #221F33;
+  color: #FAF6F4;
+  border-color: #68628C;
+}
+
+html.dark .pil-option {
+  background-color: #221F33;
+  color: #FF8A95;
+  border-color: #544E78;
+}
+
+html.dark .pil-option[data-selected="true"] {
+  background-color: #D94B5C;
+  color: #FFF9EF;
+}
+
+html.dark .border-chronica-navy,
+html.dark .border-chronica-navy\/50,
+html.dark .border-chronica-navy\/40,
+html.dark .border-chronica-navy\/30,
+html.dark .border-chronica-navy\/25,
+html.dark .border-chronica-navy\/20,
+html.dark .border-chronica-navy\/15,
+html.dark .border-chronica-navy\/10 {
+  border-color: #4A4568;
+}
+
+html.dark .border-chronica-borderSubtle {
+  border-color: #363150;
+}
+
+html.dark .shadow-retro-md {
+  box-shadow: 0px 8px 0px 0px #07060C;
+}
+
+html.dark .shadow-retro-lg {
+  box-shadow: 0px 10px 0px 0px #07060C;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark select,
+html.dark textarea {
+  background-color: #1A1726;
+  color: #FAF6F4;
+  border-color: #4A4568;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #9A95B0;
+}
+
+html.dark .hover\:bg-chronica-cream:hover,
+html.dark .hover\:bg-chronica-surfaceMuted:hover {
+  background-color: #2E2A45;
+  color: #FAF6F4;
+}
+
+html.dark .hover\:bg-chronica-yellow:hover {
+  color: #17152A;
+}
+
+html.dark #theme-toggle-btn,
+html.dark .theme-toggle-btn {
+  background-color: #2A2542 !important;
+  color: #FFD84D !important;
+  border-color: #6B6491 !important;
+}
+
+html.dark #theme-toggle-btn svg,
+html.dark .theme-toggle-btn svg {
+  color: #FFD84D !important;
+  stroke: #FFD84D !important;
+}
+
+html.dark #theme-toggle-btn:hover,
+html.dark .theme-toggle-btn:hover {
+  background-color: #3A3459 !important;
+  color: #FFF4B8 !important;
 }

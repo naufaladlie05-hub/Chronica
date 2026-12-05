@@ -1,5 +1,11 @@
+import { aiApi, roomApi } from "../shared/api.js";
 import { DEFAULT_COLOR_PALETTE_ID } from "../shared/avatarRenderer.js";
-import { hideBanner, showBanner } from "../shared/domUtils.js";
+import {
+  hideBanner,
+  showBanner,
+  showExploreModeNotice,
+} from "../shared/domUtils.js";
+import { initThemeToggle } from "../shared/theme.js";
 import { createPlaySocket } from "./playSocket.js";
 import {
   renderClientFinalPodiumView,
@@ -25,6 +31,7 @@ const clientState = {
   colorPaletteId: DEFAULT_COLOR_PALETTE_ID,
   quizTitle: "",
   players: [],
+  aiEvalCache: new Map(),
 };
 
 // Membaca token sesi pemain dari localStorage agar tahan refresh halaman
@@ -122,9 +129,34 @@ async function initPlayPage() {
   const actions = {
     onJoin: async ({ pin, nickname, colorPaletteId }) => {
       hideBanner(banner);
+      const cleanPin = String(pin || "").trim().toUpperCase();
+      if (cleanPin.length !== 4) {
+        const msg = "Kode PIN lobby harus terdiri dari 4 huruf/angka.";
+        showBanner(banner, "error", msg);
+        throw new Error(msg);
+      }
+
+      try {
+        // Cek mode room terlebih dahulu via GET /api/rooms/:pin/info
+        const roomInfo = await roomApi.getInfo(cleanPin);
+        if (roomInfo.mode === "EXPLORATION") {
+          showExploreModeNotice(banner, cleanPin, {
+            apkHref: "/#eksplorasi-app",
+          });
+          return;
+        }
+      } catch (err) {
+        showBanner(
+          banner,
+          "error",
+          err.message || "Lobby dengan PIN tersebut tidak ditemukan."
+        );
+        throw err;
+      }
+
       try {
         const res = await playSocket.joinRoom({
-          pin,
+          pin: cleanPin,
           nickname,
           colorPaletteId,
         });
@@ -183,6 +215,19 @@ async function initPlayPage() {
         throw err;
       }
     },
+    onRequestAiEvaluation: async ({ sessionId, sessionPlayerId }) => {
+      if (!sessionId || !sessionPlayerId) {
+        throw new Error("Evaluasi AI tersedia setelah sesi resmi berakhir dan tersimpan.");
+      }
+      if (clientState.aiEvalCache.has(sessionPlayerId)) {
+        return clientState.aiEvalCache.get(sessionPlayerId);
+      }
+      const data = await aiApi.evaluateSession({ sessionId, sessionPlayerId });
+      clientState.aiEvalCache.set(sessionPlayerId, data.evaluation);
+      return data.evaluation;
+    },
+    getCachedAiEvaluation: (sessionPlayerId) =>
+      sessionPlayerId ? clientState.aiEvalCache.get(sessionPlayerId) || null : null,
     onLeaveToJoin: () => {
       clearSavedSession();
       clientState.pin = null;
@@ -322,9 +367,26 @@ async function initPlayPage() {
     renderJoinView(root, { pin: urlPin }, actions);
   }
 
+  // Jika datang dari QR Code / tautan ?pin=XXXX yang merupakan Mode Eksplorasi, tampilkan pemberitahuan langsung
+  if (urlPin.length === 4) {
+    roomApi
+      .getInfo(urlPin)
+      .then((info) => {
+        if (info?.mode === "EXPLORATION") {
+          showExploreModeNotice(banner, urlPin, {
+            apkHref: "/#eksplorasi-app",
+          });
+        }
+      })
+      .catch(() => {
+        // Biarkan pesan muncul saat siswa submit jika PIN sudah kadaluarsa
+      });
+  }
+
   window.addEventListener("beforeunload", () => {
     stopClientTimers();
   });
 }
 
+initThemeToggle();
 initPlayPage();

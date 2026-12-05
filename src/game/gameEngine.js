@@ -6,6 +6,7 @@ import {
 } from "./decoySelector.js";
 import {
   DEFAULT_COLOR_PALETTE_ID,
+  MAX_PLAYERS_PER_ROOM,
   createEmptyRoundState,
   createPlayerRecord,
   parseColorPaletteInput,
@@ -29,6 +30,7 @@ export const PHASES = {
 export const MIN_PLAYERS_TO_START = 2;
 export const MAX_DECOY_LENGTH = 80;
 export const MAX_NICKNAME_LENGTH = 24;
+export const REVEAL_ANSWER_VERDICT_DURATION_MS = 60_000;
 
 // Menghentikan timer fase (Writing/Voting) yang sedang aktif pada sebuah room
 export function clearPhaseTimer(room) {
@@ -49,6 +51,10 @@ export function clearRevealTimer(room) {
     room.revealTimerHandle = null;
   }
   room.revealGeneration = (room.revealGeneration || 0) + 1;
+  room.revealAnswerEndsAt = null;
+  room.revealAnswerRemainingMs = null;
+  room.revealAnswerPaused = false;
+  room.revealAnswerResumeFn = null;
 }
 
 // Menjadwalkan timer hitung mundur fase jika fitur Timer diaktifkan Host
@@ -107,7 +113,7 @@ export function getPlayersSnapshot(room) {
 }
 
 // Memasukkan siswa baru ke room pada fase LOBBY
-export function joinPlayer(room, { socketId, nickname, colorPaletteId }) {
+export function joinPlayer(room, { socketId, nickname, colorPaletteId, studentId = null }) {
   if (!room) {
     return {
       ok: false,
@@ -121,6 +127,14 @@ export function joinPlayer(room, { socketId, nickname, colorPaletteId }) {
       ok: false,
       code: "GAME_ALREADY_STARTED",
       message: "Permainan sudah dimulai. Tunggu sesi berikutnya untuk bergabung.",
+    };
+  }
+
+  if (room.players.size >= MAX_PLAYERS_PER_ROOM) {
+    return {
+      ok: false,
+      code: "ROOM_FULL",
+      message: `Maaf, room sudah penuh (maksimal ${MAX_PLAYERS_PER_ROOM} pemain).`,
     };
   }
 
@@ -151,6 +165,7 @@ export function joinPlayer(room, { socketId, nickname, colorPaletteId }) {
     socketId,
     nickname: cleanName,
     colorPaletteId,
+    studentId,
   });
   room.players.set(player.playerId, player);
 
@@ -658,6 +673,11 @@ function buildRevealAnswerTransition(room, stage = "VERDICT") {
       winners: visibleWinners,
       nobodyChose,
       noCorrectGuessers: isVerdict && mappedWinners.length === 0,
+      revealEndsAt: isVerdict ? room.revealAnswerEndsAt || null : null,
+      revealDurationMs: isVerdict
+        ? room.revealAnswerRemainingMs || REVEAL_ANSWER_VERDICT_DURATION_MS
+        : null,
+      isPaused: isVerdict ? Boolean(room.revealAnswerPaused) : false,
     },
     getClientPayload: (playerId) => ({
       stage,
@@ -814,6 +834,97 @@ export function finishRevealToNextPhase(room) {
     ok: true,
     ...buildFinalPodiumTransition(room),
   };
+}
+
+// Mengaktifkan state countdown 60 detik saat masuk tahap Reveal Jawaban Benar & Pembahasan
+export function startRevealAnswerTimerState(
+  room,
+  { durationMs = REVEAL_ANSWER_VERDICT_DURATION_MS, now = Date.now() } = {}
+) {
+  if (!room) return null;
+  const safeDuration = Math.max(
+    1000,
+    Number(durationMs) || REVEAL_ANSWER_VERDICT_DURATION_MS
+  );
+  room.revealAnswerPaused = false;
+  room.revealAnswerRemainingMs = safeDuration;
+  room.revealAnswerEndsAt = now + safeDuration;
+  return {
+    isPaused: false,
+    remainingMs: room.revealAnswerRemainingMs,
+    revealEndsAt: room.revealAnswerEndsAt,
+  };
+}
+
+// Tahan / Lanjutkan timer pada fase Reveal Jawaban Benar & Pembahasan (khusus Host)
+export function toggleRevealAnswerPause(room, { now = Date.now() } = {}) {
+  if (
+    !room ||
+    room.phase !== PHASES.REVEALING_ANSWER ||
+    room.currentRound?.revealSubStage !== "VERDICT"
+  ) {
+    return {
+      ok: false,
+      code: "INVALID_PHASE",
+      message:
+        "Kontrol Tahan Timer hanya tersedia saat menampilkan Jawaban Benar & Pembahasan.",
+    };
+  }
+
+  if (!room.revealAnswerPaused) {
+    if (room.revealTimerHandle) {
+      clearTimeout(room.revealTimerHandle);
+      room.revealTimerHandle = null;
+    }
+    room.revealGeneration = (room.revealGeneration || 0) + 1;
+
+    const remainingMs = Math.max(
+      1000,
+      (room.revealAnswerEndsAt || now + REVEAL_ANSWER_VERDICT_DURATION_MS) - now
+    );
+    room.revealAnswerPaused = true;
+    room.revealAnswerRemainingMs = remainingMs;
+    room.revealAnswerEndsAt = null;
+
+    return {
+      ok: true,
+      isPaused: true,
+      remainingMs,
+      revealEndsAt: null,
+    };
+  }
+
+  const remainingMs = Math.max(
+    1000,
+    Number(room.revealAnswerRemainingMs) || REVEAL_ANSWER_VERDICT_DURATION_MS
+  );
+  room.revealAnswerPaused = false;
+  room.revealAnswerRemainingMs = remainingMs;
+  room.revealAnswerEndsAt = now + remainingMs;
+
+  return {
+    ok: true,
+    isPaused: false,
+    remainingMs,
+    revealEndsAt: room.revealAnswerEndsAt,
+  };
+}
+
+// Melompati sisa waktu Reveal secara manual oleh Host tanpa race condition
+export function advanceAfterRevealAnswer(room) {
+  if (
+    !room ||
+    (room.phase !== PHASES.REVEALING_ANSWER &&
+      room.phase !== PHASES.REVEALING_DECOY)
+  ) {
+    return {
+      ok: false,
+      code: "INVALID_PHASE",
+      message: "Tidak sedang berada pada tahap Reveal.",
+    };
+  }
+
+  return finishRevealToNextPhase(room);
 }
 
 // Menggerakkan State Machine ke fase berikutnya (dipanggil oleh Host klik Next > atau Timer habis)

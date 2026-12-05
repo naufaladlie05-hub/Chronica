@@ -18,12 +18,15 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "node prisma/seed.js",
     "db:studio": "prisma studio",
-    "test:game": "node --test tests/gameEngine.test.js"
+    "test:game": "node --test tests/gameEngine.test.js",
+    "test:explore": "node --test tests/exploreEngine.test.js",
+    "sync:unity": "node scripts/syncUnityAssets.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@prisma/client": "^6.19.3",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
@@ -31,12 +34,12 @@
     "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.4",
-    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

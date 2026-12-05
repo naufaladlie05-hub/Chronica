@@ -2,9 +2,11 @@ import jwt from "jsonwebtoken";
 import QRCode from "qrcode";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
-import { AUTH_COOKIE_NAME } from "../middleware/authMiddleware.js";
+import { AUTH_COOKIE_NAME, verifyStudentToken } from "../middleware/authMiddleware.js";
 import {
   PHASES,
+  REVEAL_ANSWER_VERDICT_DURATION_MS,
+  advanceAfterRevealAnswer,
   advancePhase,
   clearRevealTimer,
   disconnectPlayer,
@@ -15,8 +17,10 @@ import {
   reconnectPlayer,
   resetRoomForPlayAgain,
   startGame,
+  startRevealAnswerTimerState,
   submitDecoy,
   submitVote,
+  toggleRevealAnswerPause,
   updatePlayerColor,
 } from "./gameEngine.js";
 import {
@@ -24,6 +28,7 @@ import {
   deleteRoom,
   findRoomBySocketId,
   getRoom,
+  touchRoom,
 } from "./roomManager.js";
 
 // Durasi baku tiap sub-tahap sekuens reveal otomatis penuh antisipasi (dalam ms)
@@ -32,7 +37,7 @@ export const DEFAULT_REVEAL_TIMINGS = {
   votersMs: 2000,
   noVotersMs: 1500,
   verdictMs: 2800,
-  answerMs: 3500,
+  answerMs: REVEAL_ANSWER_VERDICT_DURATION_MS,
 };
 
 // Mem-parse header Cookie mentah pada handshake Socket.IO menjadi key-value object
@@ -63,6 +68,7 @@ async function authenticateHostSocket(socket) {
 
   try {
     const payload = jwt.verify(token, env.JWT_SECRET);
+    if (!payload?.teacherId) return null;
     const teacher = await prisma.teacher.findUnique({
       where: { id: payload.teacherId },
       select: { id: true, fullName: true, email: true },
@@ -115,20 +121,7 @@ async function emitPhaseTransition(io, room, transition, hooks = {}) {
   const eventName = eventByPhase[phase];
   if (!eventName) return;
 
-  if (room.hostSocketId) {
-    io.to(room.hostSocketId).emit(eventName, transition.hostPayload);
-  }
-
-  for (const player of room.players.values()) {
-    if (player.isConnected && player.socketId) {
-      io.to(player.socketId).emit(
-        eventName,
-        transition.getClientPayload(player.playerId)
-      );
-    }
-  }
-
-  // Hook untuk menyimpan hasil sesi ke database saat permainan mencapai FINAL_PODIUM (Tahap 5)
+  // Simpan hasil sesi lebih dulu saat FINAL_PODIUM agar sessionId & sessionPlayerId tersedia untuk Evaluasi AI
   if (
     phase === PHASES.FINAL_PODIUM &&
     typeof hooks.onSessionFinished === "function"
@@ -137,6 +130,34 @@ async function emitPhaseTransition(io, room, transition, hooks = {}) {
       await hooks.onSessionFinished(room);
     } catch (err) {
       console.error("[CHRONICA] Gagal menjalankan hook onSessionFinished:", err);
+    }
+  }
+
+  if (room.hostSocketId) {
+    const hostExtra =
+      phase === PHASES.FINAL_PODIUM
+        ? { sessionId: room.savedSessionId || null }
+        : {};
+    io.to(room.hostSocketId).emit(eventName, {
+      ...transition.hostPayload,
+      ...hostExtra,
+    });
+  }
+
+  for (const player of room.players.values()) {
+    if (player.isConnected && player.socketId) {
+      const clientExtra =
+        phase === PHASES.FINAL_PODIUM
+          ? {
+              sessionId: room.savedSessionId || null,
+              sessionPlayerId:
+                room.savedPlayerIdMap?.get(player.playerId) || null,
+            }
+          : {};
+      io.to(player.socketId).emit(eventName, {
+        ...transition.getClientPayload(player.playerId),
+        ...clientExtra,
+      });
     }
   }
 }
@@ -189,16 +210,23 @@ function runAutoRevealSequence(io, room, hooks = {}) {
       const votersDelayMs = hasVoters ? timings.votersMs : timings.noVotersMs;
 
       scheduleRevealStep(room, gen, votersDelayMs, async () => {
-        // Tahap C: Baru buka vonis hijau JAWABAN BENAR! + pemenang + poin + pembahasan (~3.5 dtk)
+        // Tahap C: Baru buka vonis hijau JAWABAN BENAR! + pemenang + poin + pembahasan (60 detik default)
+        startRevealAnswerTimerState(room, { durationMs: timings.answerMs });
         const verdictTx = getRevealAnswerStageTransition(room, "VERDICT");
         await emitPhaseTransition(io, room, verdictTx, hooks);
 
-        scheduleRevealStep(room, gen, timings.answerMs, async () => {
-          const nextTx = finishRevealToNextPhase(room);
-          if (nextTx.ok) {
-            await emitPhaseTransition(io, room, nextTx, hooks);
-          }
-        });
+        function scheduleAnswerAutoFinish(delayMs) {
+          const activeGen = room.revealGeneration;
+          scheduleRevealStep(room, activeGen, delayMs, async () => {
+            const nextTx = finishRevealToNextPhase(room);
+            if (nextTx.ok) {
+              await emitPhaseTransition(io, room, nextTx, hooks);
+            }
+          });
+        }
+
+        room.revealAnswerResumeFn = scheduleAnswerAutoFinish;
+        scheduleAnswerAutoFinish(timings.answerMs);
       });
     });
   }
@@ -334,6 +362,7 @@ export function registerSocketHandlers(io, hooks = {}) {
         const quiz = await prisma.quiz.findFirst({
           where: {
             id: String(quizId),
+            mode: "DECEPTION",
             OR: [{ isTemplate: true }, { teacherId: teacher.id }],
           },
           include: {
@@ -428,6 +457,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!started.ok) {
         return replyAck(ack, started);
       }
+      touchRoom(room);
 
       await emitPhaseTransition(io, room, started, hooks);
       return replyAck(ack, { ok: true, phase: started.phase });
@@ -449,6 +479,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!transition.ok) {
         return replyAck(ack, transition);
       }
+      touchRoom(room);
 
       if (wasVoting) {
         enterAutoRevealFromVoting(io, room, hooks);
@@ -479,6 +510,60 @@ export function registerSocketHandlers(io, hooks = {}) {
       return replyAck(ack, { ok: true, phase: skipped.phase });
     });
 
+    // 4B. HOST -> SERVER: Tahan / Lanjutkan timer 60 detik saat menampilkan Jawaban Benar & Pembahasan
+    socket.on("host:toggle_reveal_pause", (payload = {}, ack) => {
+      const room = getRoom(payload?.pin || socket.data.pin);
+      if (!room || room.hostSocketId !== socket.id) {
+        return replyAck(ack, {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Room tidak ditemukan atau Anda bukan Host.",
+        });
+      }
+
+      const result = toggleRevealAnswerPause(room);
+      if (!result.ok) {
+        return replyAck(ack, result);
+      }
+      touchRoom(room);
+
+      if (!result.isPaused && typeof room.revealAnswerResumeFn === "function") {
+        room.revealAnswerResumeFn(result.remainingMs);
+      }
+
+      const timerState = {
+        isPaused: result.isPaused,
+        remainingMs: result.remainingMs,
+        revealEndsAt: result.revealEndsAt,
+      };
+
+      if (room.hostSocketId) {
+        io.to(room.hostSocketId).emit("game:reveal_timer_state", timerState);
+      }
+
+      return replyAck(ack, { ok: true, ...timerState });
+    });
+
+    // 4C. HOST -> SERVER: Lanjut Manual dari Reveal Jawaban Benar ke Recap / Podium tanpa tunggu 60 detik
+    socket.on("host:next_after_reveal", async (payload = {}, ack) => {
+      const room = getRoom(payload?.pin || socket.data.pin);
+      if (!room || room.hostSocketId !== socket.id) {
+        return replyAck(ack, {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Room tidak ditemukan atau Anda bukan Host.",
+        });
+      }
+
+      const nextTx = advanceAfterRevealAnswer(room);
+      if (!nextTx.ok) {
+        return replyAck(ack, nextTx);
+      }
+
+      await emitPhaseTransition(io, room, nextTx, hooks);
+      return replyAck(ack, { ok: true, phase: nextTx.phase });
+    });
+
     // 5. HOST -> SERVER: Reset room untuk Main Lagi bersama pemain yang masih terhubung
     socket.on("host:play_again", (payload = {}, ack) => {
       const room = getRoom(payload?.pin || socket.data.pin);
@@ -494,6 +579,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!reset.ok) {
         return replyAck(ack, reset);
       }
+      touchRoom(room);
 
       io.to(room.pin).emit("room:reset_to_lobby", {
         pin: room.pin,
@@ -520,15 +606,18 @@ export function registerSocketHandlers(io, hooks = {}) {
             }
           : undefined);
 
+      const studentPayload = verifyStudentToken(payload?.studentToken);
       const result = joinPlayer(room, {
         socketId: socket.id,
         nickname: payload?.nickname,
         colorPaletteId: colorInput,
+        studentId: studentPayload?.studentId || null,
       });
 
       if (!result.ok) {
         return replyAck(ack, result);
       }
+      touchRoom(room);
 
       socket.join(room.pin);
       socket.data.pin = room.pin;
@@ -565,6 +654,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!result.ok) {
         return replyAck(ack, result);
       }
+      touchRoom(room);
 
       socket.join(room.pin);
       socket.data.pin = room.pin;
@@ -614,6 +704,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!result.ok) {
         return replyAck(ack, result);
       }
+      touchRoom(room);
 
       io.to(room.pin).emit("room:player_color_updated", {
         playerId: result.playerId,
@@ -646,6 +737,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!result.ok) {
         return replyAck(ack, result);
       }
+      touchRoom(room);
 
       io.to(room.pin).emit("game:progress_updated", result.progress);
       return replyAck(ack, { ok: true, progress: result.progress });
@@ -667,6 +759,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!result.ok) {
         return replyAck(ack, result);
       }
+      touchRoom(room);
 
       io.to(room.pin).emit("game:progress_updated", result.progress);
       return replyAck(ack, { ok: true, progress: result.progress });

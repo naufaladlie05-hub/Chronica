@@ -18,7 +18,17 @@ export async function apiRequest(url, options = {}) {
     fetchOptions.body = JSON.stringify(fetchOptions.body);
   }
 
-  const response = await fetch(url, fetchOptions);
+  let response;
+  try {
+    response = await fetch(url, fetchOptions);
+  } catch {
+    const netError = new Error(
+      "Koneksi ke server lokal terputus atau waktu tunggu habis. Pastikan server berjalan lalu coba lagi."
+    );
+    netError.status = 0;
+    throw netError;
+  }
+
   let payload = null;
 
   try {
@@ -47,11 +57,19 @@ export const authApi = {
     apiRequest("/api/auth/login", { method: "POST", body: data }),
   logout: () => apiRequest("/api/auth/logout", { method: "POST" }),
   me: () => apiRequest("/api/auth/me", { method: "GET" }),
+  updateProfile: (data) =>
+    apiRequest("/api/auth/profile", { method: "PATCH", body: data }),
 };
 
-// Kumpulan endpoint manajemen paket soal Excel/CSV & Edit di modal
+// Kumpulan endpoint manajemen paket soal Excel/CSV, Generator AI, & Edit di modal
 export const quizApi = {
-  list: () => apiRequest("/api/quizzes", { method: "GET" }),
+  list: (mode) =>
+    apiRequest(
+      mode ? `/api/quizzes?mode=${encodeURIComponent(mode)}` : "/api/quizzes",
+      { method: "GET" }
+    ),
+  create: (data) =>
+    apiRequest("/api/quizzes", { method: "POST", body: data }),
   upload: (formData) =>
     apiRequest("/api/quizzes/upload", { method: "POST", body: formData }),
   update: (quizId, data) =>
@@ -68,15 +86,40 @@ export const quizApi = {
       method: "DELETE",
     }),
   templateDownloadUrl: "/api/quizzes/template-download",
+  explorationTemplateDownloadUrl: "/api/quizzes/template/exploration",
 };
 
 // Kumpulan endpoint riwayat sesi permainan, analitik, & export Excel guru
 export const analyticsApi = {
-  listSessions: () => apiRequest("/api/sessions", { method: "GET" }),
+  listSessions: (mode) =>
+    apiRequest(
+      mode ? `/api/sessions?mode=${encodeURIComponent(mode)}` : "/api/sessions",
+      { method: "GET" }
+    ),
   getSessionAnalytics: (sessionId) =>
     apiRequest(`/api/sessions/${encodeURIComponent(sessionId)}/analytics`, {
       method: "GET",
     }),
   getExportUrl: (sessionId) =>
     `/api/sessions/${encodeURIComponent(sessionId)}/export`,
+  deleteSession: (sessionId) =>
+    apiRequest(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    }),
+};
+
+// Kumpulan endpoint Gemini AI Terkendali (Evaluasi Siswa & Generator Soal Guru)
+export const aiApi = {
+  evaluateSession: (data) =>
+    apiRequest("/api/ai/evaluate-session", { method: "POST", body: data }),
+  generateQuiz: (data) =>
+    apiRequest("/api/ai/generate-quiz", { method: "POST", body: data }),
+};
+
+// Deteksi mode room berdasarkan PIN 4 huruf
+export const roomApi = {
+  getInfo: (pin) =>
+    apiRequest(`/api/rooms/${encodeURIComponent(String(pin || "").trim().toUpperCase())}/info`, {
+      method: "GET",
+    }),
 };

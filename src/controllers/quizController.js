@@ -1,9 +1,20 @@
 import { z } from "zod";
 import { prisma } from "../config/db.js";
 import {
+  generateExplorationTemplateWorkbookBuffer,
   generateTemplateWorkbookBuffer,
+  parseExplorationQuizFileBuffer,
   parseQuizFileBuffer,
 } from "../utils/excelHelper.js";
+
+const QUESTION_SELECT = {
+  id: true,
+  orderIndex: true,
+  questionText: true,
+  correctAnswer: true,
+  optionsJson: true,
+  explanation: true,
+};
 
 // Skema validasi metadata paket soal yang diunggah guru
 const uploadMetadataSchema = z.object({
@@ -18,10 +29,11 @@ const uploadMetadataSchema = z.object({
     .max(300, "Deskripsi singkat maksimal 300 karakter.")
     .optional()
     .default(""),
+  mode: z.enum(["DECEPTION", "EXPLORATION"]).optional().default("DECEPTION"),
 });
 
-// Skema validasi tiap butir soal saat mengedit paket kuis
-const questionItemSchema = z.object({
+// Skema validasi tiap butir soal Mode Tipu-Tipu
+const deceptionQuestionSchema = z.object({
   id: z.string().trim().min(1).optional(),
   questionText: z
     .string({ error: "Teks pertanyaan wajib diisi." })
@@ -42,25 +54,46 @@ const questionItemSchema = z.object({
     .default(""),
 });
 
-// Skema validasi pembaruan paket soal lengkap via PUT /api/quizzes/:id
-const updateQuizSchema = z.object({
-  title: z
-    .string({ error: "Judul paket soal wajib diisi." })
+// Skema validasi tiap butir soal Mode Eksplorasi PG (A-D)
+const explorationQuestionSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  questionText: z
+    .string({ error: "Teks pertanyaan wajib diisi." })
     .trim()
-    .min(3, "Judul paket soal minimal 3 karakter.")
-    .max(120, "Judul paket soal maksimal 120 karakter."),
-  description: z
+    .min(1, "Teks pertanyaan wajib diisi.")
+    .max(500, "Panjang pertanyaan maksimal 500 karakter."),
+  optionsJson: z.object({
+    A: z.string().trim().min(1, "Opsi A wajib diisi.").max(200),
+    B: z.string().trim().min(1, "Opsi B wajib diisi.").max(200),
+    C: z.string().trim().min(1, "Opsi C wajib diisi.").max(200),
+    D: z.string().trim().min(1, "Opsi D wajib diisi.").max(200),
+  }),
+  correctAnswer: z.enum(["A", "B", "C", "D"], {
+    error: "Kunci jawaban Eksplorasi harus berupa huruf A, B, C, atau D.",
+  }),
+  explanation: z
     .string()
     .trim()
-    .max(300, "Deskripsi singkat maksimal 300 karakter.")
+    .max(500, "Panjang pembahasan maksimal 500 karakter.")
     .nullable()
     .optional()
     .default(""),
-  questions: z
-    .array(questionItemSchema, { error: "Daftar soal wajib berupa array." })
-    .min(1, "Minimal harus ada 1 butir soal.")
-    .max(50, "Jumlah soal maksimal 50 butir per paket."),
 });
+
+function validateQuestionsByMode(mode, rawQuestions) {
+  if (mode === "EXPLORATION") {
+    return z
+      .array(explorationQuestionSchema, { error: "Daftar soal wajib berupa array." })
+      .min(1, "Minimal harus ada 1 butir soal.")
+      .max(25, "Mode Eksplorasi mendukung maksimal 25 butir soal per paket.")
+      .safeParse(rawQuestions);
+  }
+  return z
+    .array(deceptionQuestionSchema, { error: "Daftar soal wajib berupa array." })
+    .min(1, "Minimal harus ada 1 butir soal.")
+    .max(25, "Jumlah soal maksimal 25 butir per paket.")
+    .safeParse(rawQuestions);
+}
 
 // Helper untuk menyeragamkan format JSON paket soal yang dikirim ke frontend
 function formatQuizResponse(row) {
@@ -68,6 +101,7 @@ function formatQuizResponse(row) {
     id: row.id,
     title: row.title,
     description: row.description,
+    mode: row.mode || "DECEPTION",
     isTemplate: row.isTemplate,
     createdAt: row.createdAt,
     questionCount: row._count?.questions ?? row.questions?.length ?? 0,
@@ -78,21 +112,21 @@ function formatQuizResponse(row) {
 
 // Handler GET /api/quizzes — mengambil daftar paket template bawaan dan paket milik guru aktif
 export async function listQuizzes(req, res) {
+  const modeFilter = req.query?.mode;
+  const whereClause = {
+    OR: [{ isTemplate: true }, { teacherId: req.teacher.id }],
+    ...(modeFilter === "DECEPTION" || modeFilter === "EXPLORATION"
+      ? { mode: modeFilter }
+      : {}),
+  };
+
   const rows = await prisma.quiz.findMany({
-    where: {
-      OR: [{ isTemplate: true }, { teacherId: req.teacher.id }],
-    },
+    where: whereClause,
     orderBy: [{ isTemplate: "desc" }, { createdAt: "desc" }],
     include: {
       questions: {
         orderBy: { orderIndex: "asc" },
-        select: {
-          id: true,
-          orderIndex: true,
-          questionText: true,
-          correctAnswer: true,
-          explanation: true,
-        },
+        select: QUESTION_SELECT,
       },
       _count: {
         select: {
@@ -103,17 +137,15 @@ export async function listQuizzes(req, res) {
     },
   });
 
-  const quizzes = rows.map(formatQuizResponse);
-
   return res.status(200).json({
     success: true,
-    data: { quizzes },
+    data: { quizzes: rows.map(formatQuizResponse) },
   });
 }
 
-// Handler GET /api/quizzes/template-download — mengunduh file Excel template resmi CHRONICA
+// Handler GET /api/quizzes/template-download — mengunduh template Excel Mode Tipu-Tipu
 export async function downloadTemplate(_req, res) {
-  const buffer = generateTemplateWorkbookBuffer();
+  const buffer = await generateTemplateWorkbookBuffer();
 
   res.setHeader(
     "Content-Type",
@@ -126,7 +158,77 @@ export async function downloadTemplate(_req, res) {
   return res.send(buffer);
 }
 
-// Handler POST /api/quizzes/upload — mem-parse file .xlsx/.csv dan menyimpannya ke database
+// Handler GET /api/quizzes/template/exploration — mengunduh template Excel Mode Eksplorasi PG (A-D)
+export async function downloadExplorationTemplate(_req, res) {
+  const buffer = await generateExplorationTemplateWorkbookBuffer();
+
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  res.setHeader(
+    "Content-Disposition",
+    'attachment; filename="template_eksplorasi_pg_chronica.xlsx"'
+  );
+  return res.send(buffer);
+}
+
+// Handler POST /api/quizzes — menyimpan paket soal baru dari JSON (hasil Generator AI / editor)
+export async function createQuiz(req, res) {
+  const parsedMeta = uploadMetadataSchema.safeParse(req.body);
+  if (!parsedMeta.success) {
+    const firstIssue = parsedMeta.error.issues[0];
+    return res.status(400).json({
+      success: false,
+      error: firstIssue?.message || "Metadata paket soal tidak valid.",
+    });
+  }
+
+  const { title, description, mode } = parsedMeta.data;
+  const parsedQuestions = validateQuestionsByMode(mode, req.body?.questions);
+  if (!parsedQuestions.success) {
+    const firstIssue = parsedQuestions.error.issues[0];
+    return res.status(400).json({
+      success: false,
+      error: firstIssue?.message || "Daftar soal tidak valid.",
+    });
+  }
+
+  const created = await prisma.quiz.create({
+    data: {
+      title,
+      description: description || null,
+      mode,
+      isTemplate: false,
+      teacherId: req.teacher.id,
+      questions: {
+        create: parsedQuestions.data.map((q, idx) => ({
+          orderIndex: idx + 1,
+          questionText: q.questionText,
+          correctAnswer: q.correctAnswer,
+          optionsJson: mode === "EXPLORATION" ? q.optionsJson : null,
+          explanation: q.explanation ? q.explanation : null,
+        })),
+      },
+    },
+    include: {
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: QUESTION_SELECT,
+      },
+      _count: {
+        select: { questions: true, sessions: true },
+      },
+    },
+  });
+
+  return res.status(201).json({
+    success: true,
+    data: { quiz: formatQuizResponse(created) },
+  });
+}
+
+// Handler POST /api/quizzes/upload — mem-parse file .xlsx/.csv sesuai mode dan menyimpannya ke database
 export async function uploadQuiz(req, res) {
   if (!req.file) {
     return res.status(400).json({
@@ -144,12 +246,14 @@ export async function uploadQuiz(req, res) {
     });
   }
 
+  const { title, description, mode } = parsedMeta.data;
+
   let parsedQuestions;
   try {
-    parsedQuestions = parseQuizFileBuffer(
-      req.file.buffer,
-      req.file.originalname
-    );
+    parsedQuestions =
+      mode === "EXPLORATION"
+        ? await parseExplorationQuizFileBuffer(req.file.buffer, req.file.originalname)
+        : await parseQuizFileBuffer(req.file.buffer, req.file.originalname);
   } catch (err) {
     return res.status(400).json({
       success: false,
@@ -157,12 +261,11 @@ export async function uploadQuiz(req, res) {
     });
   }
 
-  const { title, description } = parsedMeta.data;
-
   const created = await prisma.quiz.create({
     data: {
       title,
       description: description || null,
+      mode,
       isTemplate: false,
       teacherId: req.teacher.id,
       questions: {
@@ -172,13 +275,7 @@ export async function uploadQuiz(req, res) {
     include: {
       questions: {
         orderBy: { orderIndex: "asc" },
-        select: {
-          id: true,
-          orderIndex: true,
-          questionText: true,
-          correctAnswer: true,
-          explanation: true,
-        },
+        select: QUESTION_SELECT,
       },
       _count: {
         select: {
@@ -205,7 +302,7 @@ export async function updateQuiz(req, res) {
       questions: {
         select: {
           id: true,
-          _count: { select: { roundLogs: true } },
+          _count: { select: { roundLogs: true, explorationAttempts: true } },
         },
       },
     },
@@ -233,19 +330,41 @@ export async function updateQuiz(req, res) {
     });
   }
 
-  const parsed = updateQuizSchema.safeParse(req.body);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0];
+  const metaParsed = uploadMetadataSchema
+    .omit({ mode: true })
+    .extend({
+      description: z
+        .string()
+        .trim()
+        .max(300, "Deskripsi singkat maksimal 300 karakter.")
+        .nullable()
+        .optional()
+        .default(""),
+    })
+    .safeParse(req.body);
+
+  if (!metaParsed.success) {
+    const firstIssue = metaParsed.error.issues[0];
+    return res.status(400).json({
+      success: false,
+      error: firstIssue?.message || "Metadata paket soal tidak valid.",
+    });
+  }
+
+  const quizMode = existingQuiz.mode || "DECEPTION";
+  const questionsParsed = validateQuestionsByMode(quizMode, req.body?.questions);
+  if (!questionsParsed.success) {
+    const firstIssue = questionsParsed.error.issues[0];
     return res.status(400).json({
       success: false,
       error: firstIssue?.message || "Data perubahan paket soal tidak valid.",
     });
   }
 
-  const { title, description, questions } = parsed.data;
+  const { title, description } = metaParsed.data;
+  const questions = questionsParsed.data;
   const existingMap = new Map(existingQuiz.questions.map((q) => [q.id, q]));
 
-  // Kumpulkan ID soal lama yang dipertahankan agar soal yang dibuang bisa dicek relasinya
   const retainedIds = new Set(
     questions
       .map((item) => item.id)
@@ -256,7 +375,9 @@ export async function updateQuiz(req, res) {
     (q) => !retainedIds.has(q.id)
   );
 
-  const lockedQuestion = questionsToDelete.find((q) => q._count.roundLogs > 0);
+  const lockedQuestion = questionsToDelete.find(
+    (q) => q._count.roundLogs > 0 || q._count.explorationAttempts > 0
+  );
   if (lockedQuestion) {
     return res.status(409).json({
       success: false,
@@ -265,7 +386,6 @@ export async function updateQuiz(req, res) {
     });
   }
 
-  // Simpan seluruh perubahan secara atomik agar data soal selalu konsisten
   const updated = await prisma.$transaction(async (tx) => {
     if (questionsToDelete.length > 0) {
       await tx.question.deleteMany({
@@ -291,6 +411,7 @@ export async function updateQuiz(req, res) {
         orderIndex,
         questionText: item.questionText,
         correctAnswer: item.correctAnswer,
+        optionsJson: quizMode === "EXPLORATION" ? item.optionsJson : null,
         explanation: item.explanation ? item.explanation : null,
       };
 
@@ -314,13 +435,7 @@ export async function updateQuiz(req, res) {
       include: {
         questions: {
           orderBy: { orderIndex: "asc" },
-          select: {
-            id: true,
-            orderIndex: true,
-            questionText: true,
-            correctAnswer: true,
-            explanation: true,
-          },
+          select: QUESTION_SELECT,
         },
         _count: {
           select: {
@@ -350,6 +465,7 @@ export async function duplicateQuiz(req, res) {
         select: {
           questionText: true,
           correctAnswer: true,
+          optionsJson: true,
           explanation: true,
         },
       },
@@ -385,6 +501,7 @@ export async function duplicateQuiz(req, res) {
     data: {
       title: copyTitle,
       description: source.description,
+      mode: source.mode || "DECEPTION",
       isTemplate: false,
       teacherId: req.teacher.id,
       questions: {
@@ -392,6 +509,7 @@ export async function duplicateQuiz(req, res) {
           orderIndex: index + 1,
           questionText: q.questionText,
           correctAnswer: q.correctAnswer,
+          optionsJson: q.optionsJson ?? undefined,
           explanation: q.explanation,
         })),
       },
@@ -399,13 +517,7 @@ export async function duplicateQuiz(req, res) {
     include: {
       questions: {
         orderBy: { orderIndex: "asc" },
-        select: {
-          id: true,
-          orderIndex: true,
-          questionText: true,
-          correctAnswer: true,
-          explanation: true,
-        },
+        select: QUESTION_SELECT,
       },
       _count: {
         select: {

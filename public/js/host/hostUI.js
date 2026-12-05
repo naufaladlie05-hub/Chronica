@@ -92,6 +92,60 @@ function createTimerBadge(phaseEndsAt) {
   return badge;
 }
 
+// Memperbarui status countdown 90 detik & label Ditahan oleh Guru pada tahap Reveal Jawaban Benar
+export function updateRevealAnswerTimerState({
+  isPaused = false,
+  remainingMs = 90000,
+  revealEndsAt = null,
+} = {}) {
+  if (countdownTimerId) {
+    clearInterval(countdownTimerId);
+    countdownTimerId = null;
+  }
+
+  const badge = document.getElementById("reveal-answer-timer-badge");
+  const pauseBtn = document.getElementById("reveal-pause-btn");
+  if (!badge) return;
+
+  if (isPaused) {
+    const pausedSec = Math.max(0, (Number(remainingMs) || 0) / 1000);
+    badge.className =
+      "inline-flex items-center justify-center rounded-full border-2 border-chronica-navy bg-chronica-yellow px-4 py-1.5 font-sans text-sm font-extrabold text-chronica-navy shadow-soft-sm";
+    badge.textContent = `Ditahan oleh Guru (${formatRemainingSeconds(pausedSec)})`;
+    if (pauseBtn) {
+      pauseBtn.textContent = "Lanjutkan Timer";
+      pauseBtn.className =
+        "rounded-chronica-md border-2 border-chronica-navy bg-chronica-yellow px-4 py-2 text-sm font-extrabold text-chronica-navy shadow-soft-sm transition-colors hover:opacity-90";
+    }
+    return;
+  }
+
+  const targetEndMs =
+    Number(revealEndsAt) || Date.now() + Math.max(1000, Number(remainingMs) || 90000);
+
+  badge.className = "timer-badge min-w-[120px]";
+  if (pauseBtn) {
+    pauseBtn.textContent = "Tahan Timer";
+    pauseBtn.className =
+      "rounded-chronica-md border-2 border-chronica-navy bg-chronica-white px-4 py-2 text-sm font-bold text-chronica-navy shadow-soft-sm transition-colors hover:bg-chronica-yellow hover:text-chronica-navy";
+  }
+
+  function syncTick() {
+    const remainingSec = (targetEndMs - Date.now()) / 1000;
+    badge.textContent = formatRemainingSeconds(remainingSec);
+    if (remainingSec <= 5 && remainingSec > 0) {
+      badge.classList.add("bg-chronica-danger", "text-white");
+    }
+    if (remainingSec <= 0 && countdownTimerId) {
+      clearInterval(countdownTimerId);
+      countdownTimerId = null;
+    }
+  }
+
+  syncTick();
+  countdownTimerId = setInterval(syncTick, 250);
+}
+
 // Membuat footer standar layar proyektor Host (status kiri, counter X/N, tombol Next >)
 function createHostFooter({
   leftText,
@@ -288,7 +342,7 @@ export function renderLobbyView(root, state, actions) {
       }),
       el("div", {
         className:
-          "rounded-chronica-xl border-2 border-chronica-navy bg-chronica-coral px-6 py-3 font-pixel text-[64px] font-bold leading-none tracking-[0.18em] text-chronica-creamSoft",
+          "rounded-chronica-xl border-2 border-chronica-navy bg-chronica-coral px-6 py-3 font-monoPin text-[60px] font-extrabold leading-none tracking-[0.22em] text-chronica-creamSoft",
         text: state.pin,
       })
     ),
@@ -655,11 +709,71 @@ export function renderRevealAnswerView(root, payload, actions) {
   const isVoters = stage === "VOTERS";
   const isVerdict = stage === "VERDICT";
 
-  const headerBar = createRevealHeaderBar(
-    `RONDE ${payload.roundNumber} — MEMBUKA PILIHAN`,
-    actions.onSkipReveal
-  );
-  root.appendChild(headerBar);
+  if (!isVerdict) {
+    const headerBar = createRevealHeaderBar(
+      `RONDE ${payload.roundNumber} — MEMBUKA PILIHAN`,
+      actions.onSkipReveal
+    );
+    root.appendChild(headerBar);
+  } else {
+    const timerBadge = el("span", {
+      className: "timer-badge min-w-[120px]",
+      text: "01:30",
+      attrs: { id: "reveal-answer-timer-badge", "aria-live": "off" },
+    });
+
+    const pauseBtn = el("button", {
+      className:
+        "rounded-chronica-md border-2 border-chronica-navy bg-chronica-white px-4 py-2 text-sm font-bold text-chronica-navy shadow-soft-sm transition-colors hover:bg-chronica-yellow hover:text-chronica-navy disabled:opacity-60",
+      text: payload.isPaused ? "Lanjutkan Timer" : "Tahan Timer",
+      attrs: { id: "reveal-pause-btn", type: "button" },
+      on: {
+        click: async () => {
+          pauseBtn.disabled = true;
+          try {
+            await actions.onToggleRevealPause?.();
+          } finally {
+            if (pauseBtn.isConnected) pauseBtn.disabled = false;
+          }
+        },
+      },
+    });
+
+    const nextBtn = el("button", {
+      className:
+        "rounded-chronica-md border-2 border-chronica-navy bg-[#D94B5C] px-5 py-2 font-pixel text-base font-bold text-[#FFF9EF] shadow-soft-sm transition-colors hover:bg-[#C33B4C] disabled:opacity-60",
+      text: "Lanjut →",
+      attrs: { id: "reveal-next-btn", type: "button" },
+      on: {
+        click: async () => {
+          setButtonLoading(nextBtn, true, "Melanjutkan...");
+          try {
+            await actions.onNextAfterReveal?.();
+          } catch {
+            if (nextBtn.isConnected) setButtonLoading(nextBtn, false);
+          }
+        },
+      },
+    });
+
+    const verdictHeader = el(
+      "div",
+      { className: "mb-5 flex flex-wrap items-center justify-between gap-3" },
+      el(
+        "div",
+        { className: "flex flex-wrap items-center gap-3" },
+        el("span", {
+          className:
+            "rounded-full border-2 border-chronica-navy bg-chronica-yellow px-4 py-1.5 font-pixel text-sm font-bold text-chronica-navy",
+          text: `RONDE ${payload.roundNumber} — JAWABAN BENAR & PEMBAHASAN`,
+        }),
+        timerBadge
+      ),
+      el("div", { className: "flex flex-wrap items-center gap-2.5" }, pauseBtn, nextBtn)
+    );
+
+    root.appendChild(verdictHeader);
+  }
 
   // Tahap A & B: Tampilan kartu putih & badge netral 100% identik dengan reveal jawaban palsu (tanpa spoiler)
   if (!isVerdict) {
@@ -840,6 +954,12 @@ export function renderRevealAnswerView(root, payload, actions) {
       ...children
     )
   );
+
+  updateRevealAnswerTimerState({
+    isPaused: Boolean(payload.isPaused),
+    remainingMs: payload.revealDurationMs ?? 90000,
+    revealEndsAt: payload.revealEndsAt,
+  });
 }
 
 // 6. FASE ROUND_RECAP: Papan peringkat sementara (Soal 1..N-1) dengan Next > manual Guru

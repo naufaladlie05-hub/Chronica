@@ -1,0 +1,49 @@
+name: chronica_mobile
+description: "CHRONICA Mobile Android — Mode Tipu-Tipu & Eksplorasi 2D"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  socket_io_client: ^3.0.2
+  flutter_inappwebview: ^6.1.5
+  flutter_secure_storage: ^9.2.4
+  provider: ^6.1.2
+  mobile_scanner: ^6.0.2
+  image: ^4.3.0
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/sprites/Redspin.png
+    - assets/unity_webgl/
+    - assets/unity_webgl/Build/
+
+  fonts:
+    - family: ChakraPetch
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-ExtraBold.ttf
+          weight: 800
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700

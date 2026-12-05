@@ -39,6 +39,10 @@ export function el(tag, options = {}, ...children) {
     }
   }
 
+  if (options.value !== undefined && options.value !== null) {
+    node.value = String(options.value);
+  }
+
   if (options.dataset) {
     for (const [key, value] of Object.entries(options.dataset)) {
       if (value !== undefined && value !== null) {
@@ -93,7 +97,43 @@ export function showBanner(container, type, message) {
 export function hideBanner(container) {
   if (!container) return;
   container.classList.add("hidden");
-  container.textContent = "";
+  container.replaceChildren();
+}
+
+// Menampilkan banner pemberitahuan khusus jika PIN berasal dari Mode Eksplorasi 2D (Android App)
+export function showExploreModeNotice(
+  container,
+  pin,
+  { apkHref = "/#eksplorasi-app", onApkClick } = {}
+) {
+  if (!container) return;
+
+  container.className =
+    "space-y-2.5 rounded-chronica-md border-2 border-chronica-navy bg-chronica-yellow/35 p-3.5 text-left text-chronica-navy transition-all";
+  container.setAttribute("role", "status");
+  container.setAttribute("aria-live", "polite");
+
+  const msg = el("p", {
+    className: "text-xs font-bold leading-relaxed text-chronica-navy sm:text-sm",
+    text: `PIN ${String(pin || "").toUpperCase()} adalah ruang Mode Eksplorasi 2D! Mode ini dimainkan melalui Aplikasi Android CHRONICA.`,
+  });
+
+  const actionLink = el("a", {
+    className:
+      "inline-flex items-center justify-center rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-2 text-xs font-extrabold text-chronica-creamSoft shadow-soft-sm transition-colors hover:bg-chronica-coralHover",
+    text: "Unduh Aplikasi Android (.apk) →",
+    attrs: { href: apkHref },
+    ...(typeof onApkClick === "function"
+      ? {
+          on: {
+            click: (e) => onApkClick(e),
+          },
+        }
+      : {}),
+  });
+
+  container.replaceChildren(msg, actionLink);
+  container.classList.remove("hidden");
 }
 
 // Mengatur status loading pada tombol agar user tidak menekan berulang kali

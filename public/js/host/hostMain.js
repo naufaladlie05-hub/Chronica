@@ -6,6 +6,7 @@ import {
   setButtonLoading,
   showBanner,
 } from "../shared/domUtils.js";
+import { initThemeToggle } from "../shared/theme.js";
 import { createHostSocket } from "./hostSocket.js";
 import {
   renderFinalPodiumView,
@@ -19,6 +20,7 @@ import {
   updateHostProgress,
   updateLobbyPlayerColor,
   updateLobbyPlayersList,
+  updateRevealAnswerTimerState,
 } from "./hostUI.js";
 
 const hostState = {
@@ -47,20 +49,34 @@ async function loadTeacherAndQuizzes() {
     hostState.teacher = teacher;
 
     const { quizzes } = await quizApi.list();
-    hostState.quizzes = quizzes || [];
+    const allQuizzes = quizzes || [];
+
+    const params = new URLSearchParams(window.location.search);
+    const preselectedId = params.get("quizId");
+
+    if (preselectedId) {
+      const target = allQuizzes.find((q) => q.id === preselectedId);
+      if (target && target.mode === "EXPLORATION") {
+        window.location.replace(
+          `/host-explore.html?quizId=${encodeURIComponent(target.id)}`
+        );
+        return false;
+      }
+    }
+
+    hostState.quizzes = allQuizzes.filter(
+      (q) => (q.mode || "DECEPTION") === "DECEPTION"
+    );
 
     if (!selectEl) return true;
     clearElement(selectEl);
 
     if (hostState.quizzes.length === 0) {
       selectEl.appendChild(
-        el("option", { value: "", text: "Belum ada paket soal tersedia" })
+        el("option", { attrs: { value: "" }, text: "Belum ada paket soal Mode Tipu-Tipu" })
       );
       return true;
     }
-
-    const params = new URLSearchParams(window.location.search);
-    const preselectedId = params.get("quizId");
 
     for (const q of hostState.quizzes) {
       const opt = el("option", {
@@ -131,6 +147,25 @@ async function initHostPage() {
         throw err;
       }
     },
+    onToggleRevealPause: async () => {
+      hideBanner(banner);
+      try {
+        const timerState = await hostSocket.toggleRevealPause(hostState.pin);
+        updateRevealAnswerTimerState(timerState);
+      } catch (err) {
+        showBanner(banner, "error", err.message);
+        throw err;
+      }
+    },
+    onNextAfterReveal: async () => {
+      hideBanner(banner);
+      try {
+        await hostSocket.nextAfterReveal(hostState.pin);
+      } catch (err) {
+        showBanner(banner, "error", err.message);
+        throw err;
+      }
+    },
     onPlayAgain: async () => {
       hideBanner(banner);
       try {
@@ -186,6 +221,9 @@ async function initHostPage() {
     onRevealAnswer: (payload) => {
       hideBanner(banner);
       renderRevealAnswerView(stageRoot, payload, actions);
+    },
+    onRevealTimerState: (timerState) => {
+      updateRevealAnswerTimerState(timerState);
     },
     onRoundRecap: (payload) => {
       hideBanner(banner);
@@ -255,4 +293,5 @@ async function initHostPage() {
   });
 }
 
+initThemeToggle();
 initHostPage();

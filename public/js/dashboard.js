@@ -1,4 +1,4 @@
-import { analyticsApi, authApi, quizApi } from "./shared/api.js";
+import { aiApi, analyticsApi, authApi, quizApi } from "./shared/api.js";
 import { createAvatarImg } from "./shared/avatarRenderer.js";
 import {
   clearElement,
@@ -7,27 +7,53 @@ import {
   setButtonLoading,
   showBanner,
 } from "./shared/domUtils.js";
+import { initThemeToggle } from "./shared/theme.js";
 
 const MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024;
-const MAX_QUESTIONS_PER_QUIZ = 50;
+const MAX_QUESTIONS_DECEPTION = 25;
+const MAX_QUESTIONS_EXPLORATION = 25;
 
 // State sederhana halaman dashboard guru
 const state = {
   teacher: null,
   quizzes: [],
+  quizModeFilter: "ALL",
   selectedFile: null,
   sessions: [],
+  sessionModeFilter: "ALL",
   sessionsLoaded: false,
   activeAnalytics: null,
 };
 
-// State khusus modal pratinjau dan editor soal
+// State khusus modal pratinjau dan editor soal (mendukung DECEPTION, EXPLORATION, & AI Create)
 const modalState = {
   quiz: null,
   mode: "preview", // "preview" | "edit"
   isDuplicateFlow: false,
+  isCreateFlow: false,
   draft: null,
 };
+
+function getMaxQuestionsForMode(mode) {
+  return mode === "EXPLORATION"
+    ? MAX_QUESTIONS_EXPLORATION
+    : MAX_QUESTIONS_DECEPTION;
+}
+
+function getModeBadgeInfo(mode) {
+  if (mode === "EXPLORATION") {
+    return {
+      label: "MODE EKSPLORASI (PG)",
+      className:
+        "inline-block rounded-full border border-chronica-navy bg-chronica-navy px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-chronica-yellow",
+    };
+  }
+  return {
+    label: "MODE TIPU-TIPU",
+    className:
+      "inline-block rounded-full border border-chronica-coral bg-chronica-coral/15 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-chronica-coralHover",
+  };
+}
 
 // Memastikan hanya guru yang sudah login dapat mengakses dashboard
 async function ensureAuthenticated() {
@@ -100,10 +126,11 @@ function closePreviewModal(force = false) {
   modalState.quiz = null;
   modalState.mode = "preview";
   modalState.isDuplicateFlow = false;
+  modalState.isCreateFlow = false;
   modalState.draft = null;
 }
 
-// Merender daftar soal mode baca (pratinjau) dan tombol aksi header sesuai tipe kuis
+// Merender daftar soal mode baca (pratinjau) sesuai mode DECEPTION atau EXPLORATION
 function enterPreviewMode(quiz, bannerInfo = null) {
   const badgeEl = document.getElementById("preview-modal-badge");
   const titleEl = document.getElementById("preview-modal-title");
@@ -115,15 +142,19 @@ function enterPreviewMode(quiz, bannerInfo = null) {
 
   if (!listEl || !actionsEl) return;
 
+  const quizMode = quiz.mode || "DECEPTION";
   modalState.quiz = quiz;
   modalState.mode = "preview";
   modalState.isDuplicateFlow = false;
+  modalState.isCreateFlow = false;
   modalState.draft = null;
 
   if (badgeEl) {
-    badgeEl.textContent = quiz.isTemplate
-      ? "TEMPLATE BAWAAN SISTEM"
-      : "PAKET SOAL KUSTOM";
+    const modeLabel =
+      quizMode === "EXPLORATION" ? "MODE EKSPLORASI (PG)" : "MODE TIPU-TIPU";
+    badgeEl.textContent = `${
+      quiz.isTemplate ? "TEMPLATE BAWAAN" : "PAKET KUSTOM"
+    } • ${modeLabel}`;
   }
   if (titleEl) titleEl.textContent = quiz.title;
   if (metaEl) {
@@ -140,7 +171,6 @@ function enterPreviewMode(quiz, bannerInfo = null) {
 
   clearElement(actionsEl);
 
-  // Template bawaan memakai tombol "Duplikat & Edit", paket kustom memakai "Edit Soal"
   const primaryEditBtn = el("button", {
     className: quiz.isTemplate
       ? "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-yellow px-3.5 py-1.5 text-sm font-bold text-chronica-navy transition-colors hover:bg-chronica-coral hover:text-chronica-creamSoft"
@@ -188,16 +218,41 @@ function enterPreviewMode(quiz, bannerInfo = null) {
           text: question.questionText,
         })
       ),
-      el(
-        "div",
-        { className: "mt-3 flex flex-wrap items-center gap-2" },
-        el("span", {
-          className:
-            "rounded-full border border-chronica-success/40 bg-[#ECFDF0] px-3 py-1 text-xs font-bold text-chronica-success",
-          text: `Jawaban Benar: ${question.correctAnswer}`,
-        })
-      ),
     ];
+
+    if (quizMode === "EXPLORATION" && question.optionsJson) {
+      const optsGrid = el("div", {
+        className: "mt-3 grid gap-2 sm:grid-cols-2",
+      });
+      for (const letter of ["A", "B", "C", "D"]) {
+        const isCorrect =
+          String(question.correctAnswer).toUpperCase() === letter;
+        optsGrid.appendChild(
+          el(
+            "div",
+            {
+              className: isCorrect
+                ? "rounded-chronica-sm border-2 border-chronica-success bg-[#ECFDF0] px-3 py-1.5 text-xs font-bold text-chronica-success"
+                : "rounded-chronica-sm border border-chronica-borderSubtle bg-chronica-surfaceMuted px-3 py-1.5 text-xs text-chronica-navy",
+            },
+            `${letter}. ${question.optionsJson[letter] || "-"}`
+          )
+        );
+      }
+      children.push(optsGrid);
+    } else {
+      children.push(
+        el(
+          "div",
+          { className: "mt-3 flex flex-wrap items-center gap-2" },
+          el("span", {
+            className:
+              "rounded-full border border-chronica-success/40 bg-[#ECFDF0] px-3 py-1 text-xs font-bold text-chronica-success",
+            text: `Jawaban Benar: ${question.correctAnswer}`,
+          })
+        )
+      );
+    }
 
     if (question.explanation) {
       children.push(
@@ -208,24 +263,28 @@ function enterPreviewMode(quiz, bannerInfo = null) {
       );
     }
 
-    const card = el(
-      "article",
-      {
-        className:
-          "rounded-chronica-lg border-2 border-chronica-navy/20 bg-chronica-white p-4 shadow-soft-sm",
-      },
-      ...children
+    listEl.appendChild(
+      el(
+        "article",
+        {
+          className:
+            "rounded-chronica-lg border-2 border-chronica-navy/20 bg-chronica-white p-4 shadow-soft-sm",
+        },
+        ...children
+      )
     );
-    listEl.appendChild(card);
   }
 }
 
-// Merender form editor judul, deskripsi, dan daftar butir soal di dalam modal via DOM API
+// Merender form editor judul, deskripsi, dan daftar butir soal (DECEPTION & EXPLORATION PG)
 function renderEditForm(focusQuestionIndex = null) {
   const listEl = document.getElementById("preview-modal-list");
   const footerEl = document.getElementById("preview-modal-footer");
   const draft = modalState.draft;
   if (!listEl || !draft) return;
+
+  const quizMode = draft.mode || "DECEPTION";
+  const maxQuestions = getMaxQuestionsForMode(quizMode);
 
   clearElement(listEl);
 
@@ -298,7 +357,6 @@ function renderEditForm(focusQuestionIndex = null) {
 
   draft.questions.forEach((question, index) => {
     const qInputId = `edit-question-text-${index}`;
-    const aInputId = `edit-question-answer-${index}`;
     const eInputId = `edit-question-explanation-${index}`;
 
     const qTextarea = el("textarea", {
@@ -323,23 +381,102 @@ function renderEditForm(focusQuestionIndex = null) {
       questionToFocus = qTextarea;
     }
 
-    const aInput = el("input", {
-      className:
-        "mt-1 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-3.5 py-2 text-sm font-semibold text-chronica-navy focus:border-chronica-coral focus:outline-none",
-      attrs: {
-        id: aInputId,
-        type: "text",
-        maxlength: "80",
-        required: true,
-        placeholder: "Jawaban benar (maks. 80 karakter)...",
-      },
-      on: {
-        input: (e) => {
-          question.correctAnswer = e.target.value;
+    let answerSectionNode;
+
+    if (quizMode === "EXPLORATION") {
+      if (!question.optionsJson) {
+        question.optionsJson = { A: "", B: "", C: "", D: "" };
+      }
+      if (!["A", "B", "C", "D"].includes(String(question.correctAnswer).toUpperCase())) {
+        question.correctAnswer = "A";
+      }
+
+      const optionsWrapper = el("div", { className: "grid gap-2.5 sm:grid-cols-2" });
+      for (const letter of ["A", "B", "C", "D"]) {
+        const optInputId = `edit-q-${index}-opt-${letter}`;
+        const radioName = `edit-q-${index}-correct`;
+
+        const radio = el("input", {
+          className: "h-4 w-4 cursor-pointer accent-chronica-success",
+          attrs: {
+            type: "radio",
+            name: radioName,
+            value: letter,
+            ...(String(question.correctAnswer).toUpperCase() === letter
+              ? { checked: true }
+              : {}),
+          },
+          on: {
+            change: () => {
+              question.correctAnswer = letter;
+            },
+          },
+        });
+
+        const optInput = el("input", {
+          className:
+            "w-full rounded-chronica-sm border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-3 py-1.5 text-xs font-medium text-chronica-navy focus:border-chronica-coral focus:outline-none",
+          attrs: {
+            id: optInputId,
+            type: "text",
+            maxlength: "200",
+            required: true,
+            placeholder: `Teks pilihan ${letter}...`,
+          },
+          on: {
+            input: (e) => {
+              question.optionsJson[letter] = e.target.value;
+            },
+          },
+        });
+        optInput.value = question.optionsJson[letter] || "";
+
+        optionsWrapper.appendChild(
+          el(
+            "div",
+            { className: "space-y-1 rounded-chronica-md border border-chronica-borderSubtle bg-chronica-creamSoft p-2.5" },
+            el(
+              "label",
+              { className: "flex cursor-pointer items-center gap-2 text-xs font-bold text-chronica-navy" },
+              radio,
+              el("span", { text: `Opsi ${letter} (Kunci Jawaban)` })
+            ),
+            optInput
+          )
+        );
+      }
+      answerSectionNode = optionsWrapper;
+    } else {
+      const aInputId = `edit-question-answer-${index}`;
+      const aInput = el("input", {
+        className:
+          "mt-1 w-full rounded-chronica-md border-[1.5px] border-chronica-borderSubtle bg-chronica-white px-3.5 py-2 text-sm font-semibold text-chronica-navy focus:border-chronica-coral focus:outline-none",
+        attrs: {
+          id: aInputId,
+          type: "text",
+          maxlength: "80",
+          required: true,
+          placeholder: "Jawaban benar (maks. 80 karakter)...",
         },
-      },
-    });
-    aInput.value = question.correctAnswer;
+        on: {
+          input: (e) => {
+            question.correctAnswer = e.target.value;
+          },
+        },
+      });
+      aInput.value = question.correctAnswer;
+
+      answerSectionNode = el(
+        "div",
+        {},
+        el("label", {
+          className: "block text-xs font-bold text-chronica-success",
+          text: "Jawaban Benar * (maks. 80 karakter)",
+          attrs: { for: aInputId },
+        }),
+        aInput
+      );
+    }
 
     const eTextarea = el("textarea", {
       className:
@@ -403,16 +540,7 @@ function renderEditForm(focusQuestionIndex = null) {
         }),
         qTextarea
       ),
-      el(
-        "div",
-        {},
-        el("label", {
-          className: "block text-xs font-bold text-chronica-success",
-          text: "Jawaban Benar * (maks. 80 karakter)",
-          attrs: { for: aInputId },
-        }),
-        aInput
-      ),
+      answerSectionNode,
       el(
         "div",
         {},
@@ -435,10 +563,10 @@ function renderEditForm(focusQuestionIndex = null) {
 
     const countInfo = el("span", {
       className: "font-pixel text-sm font-bold text-chronica-navy",
-      text: `${totalQuestions} / ${MAX_QUESTIONS_PER_QUIZ} Soal`,
+      text: `${totalQuestions} / ${maxQuestions} Soal`,
     });
 
-    const isAtMax = totalQuestions >= MAX_QUESTIONS_PER_QUIZ;
+    const isAtMax = totalQuestions >= maxQuestions;
     const addQuestionBtn = el("button", {
       className:
         "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-yellow px-4 py-2 text-xs font-extrabold text-chronica-navy shadow-soft-sm transition-colors hover:bg-chronica-cream disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm",
@@ -449,14 +577,22 @@ function renderEditForm(focusQuestionIndex = null) {
       },
       on: {
         click: () => {
-          if (draft.questions.length >= MAX_QUESTIONS_PER_QUIZ) return;
-          draft.questions.push({
-            questionText: "",
-            correctAnswer: "",
-            explanation: "",
-          });
-          const newIndex = draft.questions.length - 1;
-          renderEditForm(newIndex);
+          if (draft.questions.length >= maxQuestions) return;
+          draft.questions.push(
+            quizMode === "EXPLORATION"
+              ? {
+                  questionText: "",
+                  optionsJson: { A: "", B: "", C: "", D: "" },
+                  correctAnswer: "A",
+                  explanation: "",
+                }
+              : {
+                  questionText: "",
+                  correctAnswer: "",
+                  explanation: "",
+                }
+          );
+          renderEditForm(draft.questions.length - 1);
         },
       },
     });
@@ -471,15 +607,17 @@ function renderEditForm(focusQuestionIndex = null) {
   }
 }
 
-// Memvalidasi dan menyimpan hasil edit paket soal ke backend (atau duplikat dulu jika template)
+// Memvalidasi dan menyimpan hasil edit / buat baru dari draf AI ke backend
 async function handleSaveQuizEdit(saveBtn) {
   const bannerEl = document.getElementById("preview-modal-banner");
   const dashboardBanner = document.getElementById("dashboard-banner");
   const draft = modalState.draft;
-  if (!draft || !modalState.quiz) return;
+  if (!draft) return;
 
   hideBanner(bannerEl);
 
+  const quizMode = draft.mode || "DECEPTION";
+  const maxQuestions = getMaxQuestionsForMode(quizMode);
   const cleanTitle = (draft.title || "").trim();
   const cleanDesc = (draft.description || "").trim();
 
@@ -492,8 +630,12 @@ async function handleSaveQuizEdit(saveBtn) {
     return;
   }
 
-  if (!draft.questions.length) {
-    showBanner(bannerEl, "error", "Minimal harus ada 1 butir soal.");
+  if (!draft.questions.length || draft.questions.length > maxQuestions) {
+    showBanner(
+      bannerEl,
+      "error",
+      `Jumlah soal harus antara 1 sampai ${maxQuestions} butir untuk mode ini.`
+    );
     return;
   }
 
@@ -501,30 +643,13 @@ async function handleSaveQuizEdit(saveBtn) {
   for (let i = 0; i < draft.questions.length; i += 1) {
     const q = draft.questions[i];
     const questionText = (q.questionText || "").trim();
-    const correctAnswer = (q.correctAnswer || "").trim();
     const explanation = (q.explanation || "").trim();
 
-    if (!questionText) {
-      showBanner(bannerEl, "error", `Soal #${i + 1}: teks pertanyaan wajib diisi.`);
-      return;
-    }
-    if (questionText.length > 500) {
+    if (!questionText || questionText.length > 500) {
       showBanner(
         bannerEl,
         "error",
-        `Soal #${i + 1}: pertanyaan maksimal 500 karakter.`
-      );
-      return;
-    }
-    if (!correctAnswer) {
-      showBanner(bannerEl, "error", `Soal #${i + 1}: jawaban benar wajib diisi.`);
-      return;
-    }
-    if (correctAnswer.length > 80) {
-      showBanner(
-        bannerEl,
-        "error",
-        `Soal #${i + 1}: jawaban benar maksimal 80 karakter.`
+        `Soal #${i + 1}: teks pertanyaan wajib diisi (maks. 500 karakter).`
       );
       return;
     }
@@ -537,36 +662,92 @@ async function handleSaveQuizEdit(saveBtn) {
       return;
     }
 
-    normalizedQuestions.push({
-      ...(q.id ? { id: q.id } : {}),
-      questionText,
-      correctAnswer,
-      explanation,
-    });
+    if (quizMode === "EXPLORATION") {
+      const opts = {
+        A: String(q.optionsJson?.A || "").trim(),
+        B: String(q.optionsJson?.B || "").trim(),
+        C: String(q.optionsJson?.C || "").trim(),
+        D: String(q.optionsJson?.D || "").trim(),
+      };
+      if (!opts.A || !opts.B || !opts.C || !opts.D) {
+        showBanner(
+          bannerEl,
+          "error",
+          `Soal #${i + 1}: seluruh pilihan A, B, C, dan D wajib diisi.`
+        );
+        return;
+      }
+      const key = String(q.correctAnswer || "").trim().toUpperCase();
+      if (!["A", "B", "C", "D"].includes(key)) {
+        showBanner(
+          bannerEl,
+          "error",
+          `Soal #${i + 1}: pilih kunci jawaban A, B, C, atau D.`
+        );
+        return;
+      }
+      normalizedQuestions.push({
+        ...(q.id ? { id: q.id } : {}),
+        questionText,
+        optionsJson: opts,
+        correctAnswer: key,
+        explanation,
+      });
+    } else {
+      const correctAnswer = (q.correctAnswer || "").trim();
+      if (!correctAnswer || correctAnswer.length > 80) {
+        showBanner(
+          bannerEl,
+          "error",
+          `Soal #${i + 1}: jawaban benar wajib diisi (maks. 80 karakter).`
+        );
+        return;
+      }
+      normalizedQuestions.push({
+        ...(q.id ? { id: q.id } : {}),
+        questionText,
+        correctAnswer,
+        explanation,
+      });
+    }
   }
-
-  const payload = {
-    title: cleanTitle,
-    description: cleanDesc,
-    questions: normalizedQuestions,
-  };
 
   try {
     setButtonLoading(saveBtn, true, "Menyimpan...");
-    let targetQuizId = modalState.quiz.id;
+    let savedQuiz;
+    let successMsg;
 
-    // Jika berasal dari template bawaan, duplikat menjadi milik guru terlebih dahulu
-    if (modalState.isDuplicateFlow) {
-      const dupResult = await quizApi.duplicate(modalState.quiz.id);
-      targetQuizId = dupResult.quiz.id;
-      // Soal pada salinan baru memiliki ID baru sehingga dikirim tanpa ID lama
-      payload.questions = normalizedQuestions.map(({ id: _omit, ...rest }) => rest);
+    if (modalState.isCreateFlow) {
+      const res = await quizApi.create({
+        mode: quizMode,
+        title: cleanTitle,
+        description: cleanDesc,
+        questions: normalizedQuestions,
+      });
+      savedQuiz = res.quiz;
+      successMsg = `Paket soal "${savedQuiz.title}" berhasil dibuat & disimpan!`;
+    } else {
+      let targetQuizId = modalState.quiz.id;
+      const payload = {
+        title: cleanTitle,
+        description: cleanDesc,
+        questions: normalizedQuestions,
+      };
+
+      if (modalState.isDuplicateFlow) {
+        const dupResult = await quizApi.duplicate(modalState.quiz.id);
+        targetQuizId = dupResult.quiz.id;
+        payload.questions = normalizedQuestions.map(
+          ({ id: _omit, ...rest }) => rest
+        );
+      }
+
+      const res = await quizApi.update(targetQuizId, payload);
+      savedQuiz = res.quiz;
+      successMsg = modalState.isDuplicateFlow
+        ? `Template berhasil diduplikasi menjadi "${savedQuiz.title}"!`
+        : `Perubahan pada "${savedQuiz.title}" berhasil disimpan.`;
     }
-
-    const { quiz: savedQuiz } = await quizApi.update(targetQuizId, payload);
-    const successMsg = modalState.isDuplicateFlow
-      ? `Template berhasil diduplikasi menjadi paket soal kustom "${savedQuiz.title}"!`
-      : `Perubahan pada "${savedQuiz.title}" berhasil disimpan.`;
 
     await loadQuizzes();
     showBanner(dashboardBanner, "success", successMsg);
@@ -582,11 +763,16 @@ async function handleSaveQuizEdit(saveBtn) {
   }
 }
 
-// Mengaktifkan mode Edit di dalam modal (baik edit langsung maupun Duplikat & Edit)
-function enterEditMode({ isDuplicateFlow = false } = {}) {
-  const quiz = modalState.quiz;
+// Mengaktifkan mode Edit di dalam modal (edit langsung, Duplikat & Edit, atau simpan draf AI baru)
+function enterEditMode({
+  isDuplicateFlow = false,
+  isCreateFlow = false,
+  aiDraft = null,
+} = {}) {
+  const quiz = aiDraft || modalState.quiz;
   if (!quiz) return;
 
+  const modal = document.getElementById("preview-modal");
   const badgeEl = document.getElementById("preview-modal-badge");
   const titleEl = document.getElementById("preview-modal-title");
   const metaEl = document.getElementById("preview-modal-meta");
@@ -595,43 +781,62 @@ function enterEditMode({ isDuplicateFlow = false } = {}) {
 
   if (!actionsEl) return;
 
+  const quizMode = quiz.mode || "DECEPTION";
   const suffix = " (Salinan)";
   const copyTitle = `${quiz.title.slice(0, 120 - suffix.length)}${suffix}`;
 
+  modalState.quiz = isCreateFlow ? null : quiz;
   modalState.mode = "edit";
   modalState.isDuplicateFlow = isDuplicateFlow;
+  modalState.isCreateFlow = isCreateFlow;
   modalState.draft = {
+    mode: quizMode,
     title: isDuplicateFlow ? copyTitle : quiz.title,
     description: quiz.description || "",
     questions: (quiz.questions || []).map((q) => ({
-      ...(isDuplicateFlow ? {} : { id: q.id }),
+      ...(isDuplicateFlow || isCreateFlow ? {} : { id: q.id }),
       questionText: q.questionText || "",
-      correctAnswer: q.correctAnswer || "",
+      optionsJson: q.optionsJson ? { ...q.optionsJson } : undefined,
+      correctAnswer: q.correctAnswer || (quizMode === "EXPLORATION" ? "A" : ""),
       explanation: q.explanation || "",
     })),
   };
 
   if (badgeEl) {
-    badgeEl.textContent = isDuplicateFlow
-      ? "DUPLIKAT & EDIT TEMPLATE"
-      : "MODE EDIT PAKET SOAL";
+    const modeLabel =
+      quizMode === "EXPLORATION" ? "EKSPLORASI PG" : "TIPU-TIPU";
+    badgeEl.textContent = isCreateFlow
+      ? `DRAF AI • ${modeLabel}`
+      : isDuplicateFlow
+      ? `DUPLIKAT & EDIT • ${modeLabel}`
+      : `MODE EDIT • ${modeLabel}`;
   }
   if (titleEl) {
-    titleEl.textContent = isDuplicateFlow
+    titleEl.textContent = isCreateFlow
+      ? `Tinjau & Edit Draf AI: ${quiz.title}`
+      : isDuplicateFlow
       ? `Salin dari: ${quiz.title}`
       : `Edit: ${quiz.title}`;
   }
   if (metaEl) {
-    metaEl.textContent = isDuplicateFlow
-      ? "Template asli tetap aman; perubahan akan disimpan sebagai paket soal kustom baru."
-      : "Ubah judul, deskripsi, atau butir soal di bawah ini lalu klik Simpan Perubahan.";
+    metaEl.textContent = isCreateFlow
+      ? "Periksa akurasi soal & kunci jawaban dari AI sebelum disimpan ke pustaka."
+      : isDuplicateFlow
+      ? "Template asli tetap aman; perubahan akan disimpan sebagai paket kustom baru."
+      : "Ubah judul, deskripsi, atau butir soal lalu klik Simpan Perubahan.";
   }
 
-  if (isDuplicateFlow) {
+  if (isCreateFlow) {
     showBanner(
       bannerEl,
       "info",
-      "Mode Duplikat & Edit aktif: template bawaan tidak akan berubah, hasil editan akan menjadi paket soal kustom milik Anda."
+      "Draf soal berhasil dibuat oleh Gemini AI! Anda bebas menyunting soal sebelum menyimpannya."
+    );
+  } else if (isDuplicateFlow) {
+    showBanner(
+      bannerEl,
+      "info",
+      "Mode Duplikat & Edit aktif: template bawaan tidak berubah, hasil editan menjadi paket milik Anda."
     );
   } else {
     hideBanner(bannerEl);
@@ -642,7 +847,7 @@ function enterEditMode({ isDuplicateFlow = false } = {}) {
   const saveBtn = el("button", {
     className:
       "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-1.5 text-sm font-bold text-chronica-creamSoft transition-colors hover:bg-chronica-coralHover",
-    text: "Simpan Perubahan",
+    text: isCreateFlow ? "Simpan Paket Soal" : "Simpan Perubahan",
     attrs: { type: "button" },
     on: {
       click: () => handleSaveQuizEdit(saveBtn),
@@ -655,7 +860,13 @@ function enterEditMode({ isDuplicateFlow = false } = {}) {
     text: "Batal",
     attrs: { type: "button" },
     on: {
-      click: () => enterPreviewMode(modalState.quiz),
+      click: () => {
+        if (isCreateFlow) {
+          closePreviewModal(true);
+        } else {
+          enterPreviewMode(modalState.quiz);
+        }
+      },
     },
   });
 
@@ -663,22 +874,22 @@ function enterEditMode({ isDuplicateFlow = false } = {}) {
   actionsEl.appendChild(cancelBtn);
 
   renderEditForm();
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
 }
 
-// Membuka modal pratinjau soal untuk paket kuis tertentu secara aman anti-XSS
 function openPreviewModal(quiz) {
   const modal = document.getElementById("preview-modal");
   if (!modal) return;
-
   enterPreviewMode(quiz);
   modal.classList.remove("hidden");
   modal.classList.add("flex");
 }
 
-// Inisialisasi event penutupan modal (backdrop klik & tombol Escape)
 function initPreviewModal() {
   const modal = document.getElementById("preview-modal");
-
   modal?.addEventListener("click", (event) => {
     if (event.target === modal) closePreviewModal();
   });
@@ -689,20 +900,25 @@ function initPreviewModal() {
   });
 }
 
-// Merender daftar kartu paket kuis di Pustaka Paket Soal menggunakan DOM API murni
+// Merender daftar kartu paket kuis sesuai filter mode aktif
 function renderQuizList() {
   const container = document.getElementById("quiz-list-container");
   const totalBadge = document.getElementById("quiz-total-badge");
   const dashboardBanner = document.getElementById("dashboard-banner");
   if (!container) return;
 
+  const filtered =
+    state.quizModeFilter === "ALL"
+      ? state.quizzes
+      : state.quizzes.filter((q) => (q.mode || "DECEPTION") === state.quizModeFilter);
+
   clearElement(container);
 
   if (totalBadge) {
-    totalBadge.textContent = `${state.quizzes.length} Paket Soal`;
+    totalBadge.textContent = `${filtered.length} Paket Soal`;
   }
 
-  if (state.quizzes.length === 0) {
+  if (filtered.length === 0) {
     container.appendChild(
       el(
         "div",
@@ -710,19 +926,31 @@ function renderQuizList() {
           className:
             "col-span-full rounded-chronica-xl border-2 border-dashed border-chronica-slate bg-chronica-white p-8 text-center text-sm text-chronica-textSecondary",
         },
-        "Belum ada paket soal. Unduh template lalu unggah soal pertama Anda di atas."
+        "Belum ada paket soal untuk filter mode ini. Unggah Excel/CSV atau buat soal dengan AI di atas."
       )
     );
     return;
   }
 
-  for (const quiz of state.quizzes) {
-    const badge = el("span", {
-      className: quiz.isTemplate
-        ? "inline-block rounded-full border border-chronica-slate bg-[#EEF6F8] px-3 py-0.5 text-[11px] font-extrabold text-chronica-navy"
-        : "inline-block rounded-full border border-chronica-coral bg-chronica-cream px-3 py-0.5 text-[11px] font-extrabold text-chronica-coralHover",
-      text: quiz.isTemplate ? "TEMPLATE BAWAAN" : "SOAL KUSTOM",
-    });
+  for (const quiz of filtered) {
+    const quizMode = quiz.mode || "DECEPTION";
+    const isExplore = quizMode === "EXPLORATION";
+    const modeBadgeInfo = getModeBadgeInfo(quizMode);
+
+    const badgesRow = el(
+      "div",
+      { className: "flex flex-wrap items-center gap-1.5" },
+      el("span", {
+        className: modeBadgeInfo.className,
+        text: modeBadgeInfo.label,
+      }),
+      el("span", {
+        className: quiz.isTemplate
+          ? "inline-block rounded-full border border-chronica-slate bg-[#EEF6F8] px-2.5 py-0.5 text-[10px] font-extrabold text-chronica-navy"
+          : "inline-block rounded-full border border-chronica-yellow bg-chronica-yellow/35 px-2.5 py-0.5 text-[10px] font-extrabold text-chronica-navy",
+        text: quiz.isTemplate ? "TEMPLATE" : "KUSTOM",
+      })
+    );
 
     const title = el("h3", {
       className: "mt-3 font-sans text-[19px] font-bold text-chronica-navy",
@@ -731,7 +959,7 @@ function renderQuizList() {
 
     const description = el("p", {
       className: "mt-1.5 line-clamp-2 min-h-[40px] text-sm text-chronica-textSecondary",
-      text: quiz.description || "Paket soal teks siap dimainkan di kelas.",
+      text: quiz.description || "Paket soal siap dimainkan di kelas.",
     });
 
     const stats = el(
@@ -760,13 +988,15 @@ function renderQuizList() {
     });
 
     const hostBtn = el("button", {
-      className:
-        "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-2 text-xs font-bold text-chronica-creamSoft transition-colors hover:bg-chronica-coralHover",
-      text: "Host Lobby",
+      className: isExplore
+        ? "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-navy px-3.5 py-2 text-xs font-bold text-chronica-yellow transition-colors hover:bg-chronica-slate hover:text-chronica-navy"
+        : "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-2 text-xs font-bold text-chronica-creamSoft transition-colors hover:bg-chronica-coralHover",
+      text: isExplore ? "Host Eksplorasi" : "Host Lobby",
       attrs: { type: "button" },
       on: {
         click: () => {
-          window.location.href = `/host.html?quizId=${encodeURIComponent(quiz.id)}`;
+          const targetPage = isExplore ? "/host-explore.html" : "/host.html";
+          window.location.href = `${targetPage}?quizId=${encodeURIComponent(quiz.id)}`;
         },
       },
     });
@@ -815,21 +1045,39 @@ function renderQuizList() {
       ...actionButtons
     );
 
-    const card = el(
-      "article",
-      {
-        className:
-          "flex flex-col justify-between rounded-chronica-xl border-2 border-chronica-navy bg-chronica-white p-5 shadow-soft-sm transition-transform hover:-translate-y-0.5",
-      },
-      el("div", {}, badge, title, description, stats),
-      actionsRow
+    container.appendChild(
+      el(
+        "article",
+        {
+          className:
+            "flex flex-col justify-between rounded-chronica-xl border-2 border-chronica-navy bg-chronica-white p-5 shadow-soft-sm transition-transform hover:-translate-y-0.5",
+        },
+        el("div", {}, badgesRow, title, description, stats),
+        actionsRow
+      )
     );
-
-    container.appendChild(card);
   }
 }
 
-// Mengambil daftar paket soal dari server dan memperbarui tampilan
+function initQuizModeFilters() {
+  const filterGroup = document.getElementById("quiz-mode-filters");
+  if (!filterGroup) return;
+
+  const buttons = Array.from(filterGroup.querySelectorAll("[data-mode-filter]"));
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.quizModeFilter = btn.dataset.modeFilter || "ALL";
+      buttons.forEach((b) => {
+        const active = b === btn;
+        b.className = active
+          ? "rounded-full border-2 border-chronica-navy bg-chronica-navy px-3.5 py-1 text-xs font-extrabold text-chronica-creamSoft"
+          : "rounded-full border-2 border-chronica-borderSubtle bg-chronica-white px-3.5 py-1 text-xs font-bold text-chronica-textSecondary hover:bg-chronica-cream";
+      });
+      renderQuizList();
+    });
+  });
+}
+
 async function loadQuizzes() {
   const dashboardBanner = document.getElementById("dashboard-banner");
   try {
@@ -845,9 +1093,10 @@ async function loadQuizzes() {
   }
 }
 
-// Mengatur interaksi Drag & Drop dan upload file Excel/CSV
+// Mengatur interaksi Drag & Drop dan upload file Excel/CSV Dual-Mode
 function initUploadForm() {
   const form = document.getElementById("upload-quiz-form");
+  const modeSelect = document.getElementById("quiz-mode-select");
   const titleInput = document.getElementById("quiz-title-input");
   const descInput = document.getElementById("quiz-desc-input");
   const fileInput = document.getElementById("quiz-file-input");
@@ -901,7 +1150,6 @@ function initUploadForm() {
       selectedFileLabel.textContent = `${file.name} (${sizeKb} KB)`;
     }
 
-    // Bantu isi judul otomatis dari nama file jika kolom judul masih kosong
     if (titleInput && !titleInput.value.trim()) {
       const cleaned = file.name
         .replace(/\.(xlsx|csv)$/i, "")
@@ -938,8 +1186,7 @@ function initUploadForm() {
   });
 
   fileInput?.addEventListener("change", () => {
-    const file = fileInput.files?.[0] || null;
-    setSelectedFile(file);
+    setSelectedFile(fileInput.files?.[0] || null);
   });
 
   resetBtn?.addEventListener("click", () => {
@@ -952,6 +1199,7 @@ function initUploadForm() {
     event.preventDefault();
     hideBanner(uploadBanner);
 
+    const mode = modeSelect?.value || "DECEPTION";
     const title = (titleInput?.value || "").trim();
     const description = (descInput?.value || "").trim();
 
@@ -971,6 +1219,7 @@ function initUploadForm() {
     }
 
     const formData = new FormData();
+    formData.append("mode", mode);
     formData.append("title", title);
     formData.append("description", description);
     formData.append("file", state.selectedFile);
@@ -1000,7 +1249,75 @@ function initUploadForm() {
   });
 }
 
-// Memformat tanggal sesi ke format lokal Indonesia
+// Mengatur Modal Generator Soal AI Guru (Gemini) -> buka hasil di Modal Edit sebelum simpan
+function initAiQuizGeneratorModal() {
+  const openBtn = document.getElementById("open-ai-generator-btn");
+  const modal = document.getElementById("ai-quiz-modal");
+  const closeBtn = document.getElementById("close-ai-modal-btn");
+  const cancelBtn = document.getElementById("cancel-ai-modal-btn");
+  const form = document.getElementById("ai-quiz-form");
+  const banner = document.getElementById("ai-modal-banner");
+  const submitBtn = document.getElementById("submit-ai-quiz-btn");
+  const topicInput = document.getElementById("ai-topic-input");
+
+  function setOpen(isOpen) {
+    if (!modal) return;
+    modal.classList.toggle("hidden", !isOpen);
+    modal.classList.toggle("flex", isOpen);
+    if (isOpen) {
+      hideBanner(banner);
+      topicInput?.focus();
+    }
+  }
+
+  openBtn?.addEventListener("click", () => setOpen(true));
+  closeBtn?.addEventListener("click", () => setOpen(false));
+  cancelBtn?.addEventListener("click", () => setOpen(false));
+  modal?.addEventListener("click", (e) => {
+    if (e.target === modal) setOpen(false);
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideBanner(banner);
+
+    const mode = form.mode?.value || "EXPLORATION";
+    const topic = (form.topic?.value || "").trim();
+    const level = form.level?.value || "SMA";
+    const count = Number(form.count?.value || 10);
+    const difficulty = form.difficulty?.value || "Sedang";
+
+    if (topic.length < 3) {
+      showBanner(banner, "error", "Topik materi minimal 3 karakter.");
+      topicInput?.focus();
+      return;
+    }
+
+    try {
+      setButtonLoading(submitBtn, true, "Gemini AI sedang menyusun soal...");
+      const { draft } = await aiApi.generateQuiz({
+        mode,
+        topic,
+        level,
+        count,
+        difficulty,
+      });
+
+      setOpen(false);
+      form.reset();
+      enterEditMode({ isCreateFlow: true, aiDraft: draft });
+    } catch (err) {
+      showBanner(
+        banner,
+        "error",
+        err.message || "Gagal membuat soal dengan AI."
+      );
+    } finally {
+      setButtonLoading(submitBtn, false);
+    }
+  });
+}
+
 function formatSessionDate(value) {
   if (!value) return "-";
   const date = new Date(value);
@@ -1014,18 +1331,33 @@ function formatSessionDate(value) {
   });
 }
 
+function formatDurationMs(ms) {
+  if (ms === null || ms === undefined) return "Belum tuntas";
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return m > 0 ? `${m}m ${s}d` : `${s} dtk`;
+}
+
 // Merender daftar riwayat sesi permainan di Tab Riwayat & Analitik
 function renderSessionsList() {
   const container = document.getElementById("analytics-sessions-container");
   const countBadge = document.getElementById("analytics-session-count");
   if (!container) return;
 
+  const filtered =
+    state.sessionModeFilter === "ALL"
+      ? state.sessions
+      : state.sessions.filter(
+          (s) => (s.mode || "DECEPTION") === state.sessionModeFilter
+        );
+
   clearElement(container);
   if (countBadge) {
-    countBadge.textContent = `${state.sessions.length} Sesi`;
+    countBadge.textContent = `${filtered.length} Sesi`;
   }
 
-  if (state.sessions.length === 0) {
+  if (filtered.length === 0) {
     container.appendChild(
       el(
         "div",
@@ -1033,13 +1365,14 @@ function renderSessionsList() {
           className:
             "rounded-chronica-xl border-2 border-dashed border-chronica-slate bg-chronica-creamSoft p-8 text-center text-sm text-chronica-textSecondary",
         },
-        "Belum ada riwayat sesi yang selesai. Buka Host Lobby di tab Paket Soal dan mainkan 1 sesi hingga Podium Akhir agar laporan tersimpan otomatis."
+        "Belum ada riwayat sesi yang selesai untuk filter mode ini."
       )
     );
     return;
   }
 
-  for (const session of state.sessions) {
+  for (const session of filtered) {
+    const modeInfo = getModeBadgeInfo(session.mode || "DECEPTION");
     const viewBtn = el("button", {
       className:
         "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-coral px-3.5 py-2 text-xs font-bold text-chronica-creamSoft transition-colors hover:bg-chronica-coralHover",
@@ -1057,6 +1390,16 @@ function renderSessionsList() {
       attrs: { href: analyticsApi.getExportUrl(session.id) },
     });
 
+    const deleteBtn = el("button", {
+      className:
+        "rounded-chronica-sm border-2 border-chronica-danger bg-chronica-white px-3.5 py-2 text-xs font-bold text-chronica-danger transition-colors hover:bg-chronica-danger hover:text-chronica-creamSoft",
+      text: "Hapus",
+      attrs: { type: "button" },
+      on: {
+        click: () => openDeleteSessionModal(session),
+      },
+    });
+
     const card = el(
       "article",
       {
@@ -1070,8 +1413,12 @@ function renderSessionsList() {
           "div",
           { className: "flex flex-wrap items-center gap-2" },
           el("span", {
+            className: modeInfo.className,
+            text: modeInfo.label,
+          }),
+          el("span", {
             className:
-              "rounded-full border border-chronica-navy bg-chronica-yellow px-2.5 py-0.5 font-pixel text-xs font-bold text-chronica-navy",
+              "rounded-full border border-chronica-navy bg-chronica-yellow px-2.5 py-0.5 font-monoPin text-xs font-extrabold tracking-wider text-chronica-navy",
             text: `PIN: ${session.pin}`,
           }),
           el("span", {
@@ -1088,14 +1435,34 @@ function renderSessionsList() {
           text: `${session.playerCount} Pemain • ${session.roundCount} Soal • Rata-rata Akurasi ${session.avgAccuracyPercent}%`,
         })
       ),
-      el("div", { className: "flex flex-wrap items-center gap-2" }, viewBtn, exportLink)
+      el("div", { className: "flex flex-wrap items-center gap-2" }, viewBtn, exportLink, deleteBtn)
     );
 
     container.appendChild(card);
   }
 }
 
-// Mengambil daftar riwayat sesi milik guru dari backend
+function initSessionModeFilters() {
+  const filterGroup = document.getElementById("analytics-mode-filters");
+  if (!filterGroup) return;
+
+  const buttons = Array.from(
+    filterGroup.querySelectorAll("[data-session-filter]")
+  );
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.sessionModeFilter = btn.dataset.sessionFilter || "ALL";
+      buttons.forEach((b) => {
+        const active = b === btn;
+        b.className = active
+          ? "rounded-full border-2 border-chronica-navy bg-chronica-navy px-3 py-1 text-xs font-extrabold text-chronica-creamSoft"
+          : "rounded-full border-2 border-chronica-borderSubtle bg-chronica-white px-3 py-1 text-xs font-bold text-chronica-textSecondary hover:bg-chronica-cream";
+      });
+      renderSessionsList();
+    });
+  });
+}
+
 async function loadSessions() {
   const banner = document.getElementById("dashboard-banner");
   const refreshBtn = document.getElementById("analytics-refresh-btn");
@@ -1116,7 +1483,7 @@ async function loadSessions() {
   }
 }
 
-// Menampilkan detail 3 blok analitik (Ringkasan, Rekap Siswa, & Analisis Per Soal)
+// Menampilkan detail 3 blok analitik (Dual-Mode: Tipu-Tipu & Eksplorasi PG)
 async function openSessionAnalytics(sessionId) {
   const banner = document.getElementById("dashboard-banner");
   const historyView = document.getElementById("analytics-history-view");
@@ -1125,7 +1492,9 @@ async function openSessionAnalytics(sessionId) {
   const metaEl = document.getElementById("analytics-detail-meta");
   const exportBtn = document.getElementById("analytics-export-btn");
   const summaryGrid = document.getElementById("analytics-summary-grid");
+  const studentsSubEl = document.getElementById("analytics-students-subtitle");
   const studentsContainer = document.getElementById("analytics-students-container");
+  const questionsSubEl = document.getElementById("analytics-questions-subtitle");
   const questionsContainer = document.getElementById("analytics-questions-container");
 
   try {
@@ -1134,26 +1503,33 @@ async function openSessionAnalytics(sessionId) {
     state.activeAnalytics = analytics;
 
     const { summary, studentRecap, questionAnalysis } = analytics;
+    const isExplore = summary.mode === "EXPLORATION";
 
     if (titleEl) titleEl.textContent = `${summary.quizTitle} (PIN: ${summary.pin})`;
     if (metaEl) {
-      metaEl.textContent = `${formatSessionDate(summary.startedAt)} • Timer ${
-        summary.timerEnabled ? "Aktif" : "Nonaktif"
-      }`;
+      metaEl.textContent = `${
+        isExplore ? "Mode Eksplorasi 2D (PG)" : "Mode Tipu-Tipu"
+      } • ${formatSessionDate(summary.startedAt)}`;
     }
     if (exportBtn) {
       exportBtn.setAttribute("href", analyticsApi.getExportUrl(summary.id));
     }
 
-    // 1. Render 4 Kartu KPI Ringkasan
     if (summaryGrid) {
       clearElement(summaryGrid);
-      const kpis = [
-        { label: "Jumlah Pemain", value: `${summary.playerCount} Siswa`, accent: "bg-chronica-cream" },
-        { label: "Jumlah Soal", value: `${summary.roundCount} Ronde`, accent: "bg-chronica-creamSoft" },
-        { label: "Rata-rata Akurasi", value: `${summary.avgAccuracyPercent}%`, accent: "bg-[#ECFDF0]" },
-        { label: "Total Tebakan Terkecoh", value: `${summary.totalFooledVotes}x`, accent: "bg-[#FFF0F0]" },
-      ];
+      const kpis = isExplore
+        ? [
+            { label: "Jumlah Pemain", value: `${summary.playerCount} Siswa`, accent: "bg-chronica-cream" },
+            { label: "Jumlah Peti Soal", value: `${summary.roundCount} Peti`, accent: "bg-chronica-creamSoft" },
+            { label: "Rata-rata Akurasi", value: `${summary.avgAccuracyPercent}%`, accent: "bg-[#ECFDF0]" },
+            { label: "Total Jawaban Salah", value: `${summary.totalWrongVotes ?? summary.totalFooledVotes ?? 0}x`, accent: "bg-[#FFF0F0]" },
+          ]
+        : [
+            { label: "Jumlah Pemain", value: `${summary.playerCount} Siswa`, accent: "bg-chronica-cream" },
+            { label: "Jumlah Soal", value: `${summary.roundCount} Ronde`, accent: "bg-chronica-creamSoft" },
+            { label: "Rata-rata Akurasi", value: `${summary.avgAccuracyPercent}%`, accent: "bg-[#ECFDF0]" },
+            { label: "Total Tebakan Terkecoh", value: `${summary.totalFooledVotes}x`, accent: "bg-[#FFF0F0]" },
+          ];
       for (const kpi of kpis) {
         summaryGrid.appendChild(
           el(
@@ -1174,19 +1550,17 @@ async function openSessionAnalytics(sessionId) {
       }
     }
 
-    // 2. Render Tabel Rekap Nilai & Kreativitas Siswa
+    if (studentsSubEl) {
+      studentsSubEl.textContent = isExplore
+        ? "Menampilkan peringkat, poin, jumlah benar/salah, waktu selesai, dan akurasi."
+        : "Menampilkan peringkat akhir, akurasi menebak benar, jumlah menipu teman, dan jawaban palsu paling kreatif.";
+    }
+
     if (studentsContainer) {
       clearElement(studentsContainer);
-      const headers = [
-        "Peringkat",
-        "Siswa",
-        "Total Poin",
-        "Benar",
-        "Salah",
-        "Menipu",
-        "Akurasi",
-        "Jawaban Palsu Paling Kreatif",
-      ];
+      const headers = isExplore
+        ? ["Peringkat", "Siswa", "Total Poin", "Benar", "Salah", "Waktu Selesai", "Akurasi"]
+        : ["Peringkat", "Siswa", "Total Poin", "Benar", "Salah", "Menipu", "Akurasi", "Jawaban Palsu Paling Kreatif"];
 
       const table = el(
         "table",
@@ -1251,20 +1625,33 @@ async function openSessionAnalytics(sessionId) {
                 className: "px-3 py-3 font-semibold text-chronica-danger",
                 text: String(s.wrongCount),
               }),
-              el("td", {
-                className: "px-3 py-3 font-semibold text-chronica-navy",
-                text: `${s.fooledOthersCount}x`,
-              }),
-              el("td", {
-                className: "px-3 py-3 font-bold text-chronica-navy",
-                text: `${s.accuracyPercent}%`,
-              }),
-              el("td", {
-                className: "px-3 py-3 text-xs text-chronica-textSecondary",
-                text: s.mostCreativeDecoy
-                  ? `"${s.mostCreativeDecoy.text}" (${s.mostCreativeDecoy.victimsCount} korban)`
-                  : "-",
-              })
+              ...(isExplore
+                ? [
+                    el("td", {
+                      className: "px-3 py-3 text-xs font-semibold text-chronica-textSecondary",
+                      text: formatDurationMs(s.finishTimeMs),
+                    }),
+                    el("td", {
+                      className: "px-3 py-3 font-bold text-chronica-navy",
+                      text: `${s.accuracyPercent}%`,
+                    }),
+                  ]
+                : [
+                    el("td", {
+                      className: "px-3 py-3 font-semibold text-chronica-navy",
+                      text: `${s.fooledOthersCount}x`,
+                    }),
+                    el("td", {
+                      className: "px-3 py-3 font-bold text-chronica-navy",
+                      text: `${s.accuracyPercent}%`,
+                    }),
+                    el("td", {
+                      className: "px-3 py-3 text-xs text-chronica-textSecondary",
+                      text: s.mostCreativeDecoy
+                        ? `"${s.mostCreativeDecoy.text}" (${s.mostCreativeDecoy.victimsCount} korban)`
+                        : "-",
+                    }),
+                  ])
             )
           )
         )
@@ -1273,32 +1660,58 @@ async function openSessionAnalytics(sessionId) {
       studentsContainer.appendChild(table);
     }
 
-    // 3. Render Analisis Per Soal & Indikator Miskonsepsi
+    if (questionsSubEl) {
+      questionsSubEl.textContent = isExplore
+        ? "Distribusi pemilih opsi A, B, C, D dan persentase jawaban benar untuk setiap soal PG."
+        : "Persentase siswa menjawab benar vs terkecoh, beserta jawaban palsu terbanyak sebagai indikator miskonsepsi.";
+    }
+
     if (questionsContainer) {
       clearElement(questionsContainer);
       for (const q of questionAnalysis || []) {
-        const decoysNode =
-          q.topDecoys && q.topDecoys.length > 0
-            ? el(
-                "div",
-                { className: "mt-3 flex flex-wrap gap-2" },
-                ...q.topDecoys.map((d) =>
-                  el("span", {
-                    className:
-                      "rounded-full border border-chronica-danger/50 bg-[#FFF0F0] px-3 py-1 text-xs font-bold text-chronica-danger",
-                    text: `"${d.text}" — mengecoh ${d.victimsCount} siswa (${d.authors.join(", ") || "-"})`,
-                  })
-                )
-              )
-            : el("p", {
-                className: "mt-2 text-xs text-chronica-textSecondary",
-                text: "Tidak ada siswa yang terkecoh jawaban palsu pada soal ini.",
-              });
-
         const correctBar = el("div", {
           className: "h-full bg-chronica-success transition-all",
         });
         correctBar.style.width = `${q.correctPercent}%`;
+
+        let detailBlock;
+        if (isExplore) {
+          const dist = q.optionDistribution || { A: 0, B: 0, C: 0, D: 0 };
+          detailBlock = el(
+            "div",
+            { className: "mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" },
+            ...["A", "B", "C", "D"].map((letter) => {
+              const isKey = String(q.correctAnswer).toUpperCase() === letter;
+              return el(
+                "div",
+                {
+                  className: isKey
+                    ? "rounded-chronica-sm border-2 border-chronica-success bg-[#ECFDF0] px-3 py-1.5 text-xs font-bold text-chronica-success"
+                    : "rounded-chronica-sm border border-chronica-borderSubtle bg-chronica-white px-3 py-1.5 text-xs font-semibold text-chronica-navy",
+                },
+                `Opsi ${letter}: ${dist[letter] || 0} siswa${isKey ? " (Kunci)" : ""}`
+              );
+            })
+          );
+        } else {
+          detailBlock =
+            q.topDecoys && q.topDecoys.length > 0
+              ? el(
+                  "div",
+                  { className: "mt-3 flex flex-wrap gap-2" },
+                  ...q.topDecoys.map((d) =>
+                    el("span", {
+                      className:
+                        "rounded-full border border-chronica-danger/50 bg-[#FFF0F0] px-3 py-1 text-xs font-bold text-chronica-danger",
+                      text: `"${d.text}" — mengecoh ${d.victimsCount} siswa (${d.authors.join(", ") || "-"})`,
+                    })
+                  )
+                )
+              : el("p", {
+                  className: "mt-2 text-xs text-chronica-textSecondary",
+                  text: "Tidak ada siswa yang terkecoh jawaban palsu pada soal ini.",
+                });
+        }
 
         questionsContainer.appendChild(
           el(
@@ -1313,11 +1726,11 @@ async function openSessionAnalytics(sessionId) {
               el("span", {
                 className:
                   "rounded-full bg-chronica-coral px-3 py-0.5 font-pixel text-xs font-bold text-chronica-creamSoft",
-                text: `Ronde ${q.roundNumber}`,
+                text: `Soal ${q.roundNumber}`,
               }),
               el("span", {
                 className: "text-xs font-bold text-chronica-navy",
-                text: `Benar: ${q.correctCount} (${q.correctPercent}%) • Terkecoh: ${q.fooledCount} (${q.fooledPercent}%)`,
+                text: `Benar: ${q.correctCount} (${q.correctPercent}%) • Salah: ${q.fooledCount} (${q.fooledPercent}%)`,
               })
             ),
             el("h4", {
@@ -1326,7 +1739,7 @@ async function openSessionAnalytics(sessionId) {
             }),
             el("p", {
               className: "mt-1 text-xs font-bold text-chronica-success",
-              text: `Jawaban Benar: ${q.correctAnswer}`,
+              text: `Kunci Jawaban: ${q.correctAnswer}`,
             }),
             el(
               "div",
@@ -1336,11 +1749,7 @@ async function openSessionAnalytics(sessionId) {
               },
               correctBar
             ),
-            el("p", {
-              className: "mt-3 text-xs font-bold text-chronica-navy",
-              text: "Miskonsepsi / Jawaban Palsu Paling Banyak Mengecoh:",
-            }),
-            decoysNode
+            detailBlock
           )
         );
       }
@@ -1357,7 +1766,70 @@ async function openSessionAnalytics(sessionId) {
   }
 }
 
-// Menginisialisasi tombol navigasi di Tab Riwayat & Analitik
+let pendingDeleteSession = null;
+
+function openDeleteSessionModal(session) {
+  pendingDeleteSession = session;
+  const modal = document.getElementById("delete-session-modal");
+  const titleEl = document.getElementById("delete-session-quiz-title");
+  const pinEl = document.getElementById("delete-session-pin");
+  if (!modal) return;
+
+  if (titleEl) titleEl.textContent = session.quizTitle || "Paket Kuis";
+  if (pinEl) pinEl.textContent = `PIN Sesi: ${session.pin || "-"}`;
+
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
+function closeDeleteSessionModal() {
+  pendingDeleteSession = null;
+  const modal = document.getElementById("delete-session-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function initDeleteSessionModal() {
+  const modal = document.getElementById("delete-session-modal");
+  const cancelBtn = document.getElementById("cancel-delete-session-btn");
+  const confirmBtn = document.getElementById("confirm-delete-session-btn");
+  const banner = document.getElementById("dashboard-banner");
+
+  cancelBtn?.addEventListener("click", closeDeleteSessionModal);
+  modal?.addEventListener("click", (event) => {
+    if (event.target === modal) {
+      closeDeleteSessionModal();
+    }
+  });
+
+  confirmBtn?.addEventListener("click", async () => {
+    if (!pendingDeleteSession) return;
+    const targetSession = pendingDeleteSession;
+    try {
+      setButtonLoading(confirmBtn, true, "Menghapus...");
+      await analyticsApi.deleteSession(targetSession.id);
+      state.sessions = state.sessions.filter((s) => s.id !== targetSession.id);
+      renderSessionsList();
+      closeDeleteSessionModal();
+      showBanner(
+        banner,
+        "success",
+        `Riwayat sesi "${targetSession.quizTitle}" (PIN ${targetSession.pin}) berhasil dihapus.`
+      );
+    } catch (err) {
+      closeDeleteSessionModal();
+      showBanner(
+        banner,
+        "error",
+        err.message || "Gagal menghapus riwayat sesi."
+      );
+    } finally {
+      setButtonLoading(confirmBtn, false);
+    }
+  });
+}
+
 function initAnalyticsTab() {
   const refreshBtn = document.getElementById("analytics-refresh-btn");
   const backBtn = document.getElementById("analytics-back-btn");
@@ -1369,10 +1841,113 @@ function initAnalyticsTab() {
     detailView?.classList.add("hidden");
     historyView?.classList.remove("hidden");
   });
+  initDeleteSessionModal();
 }
 
-// Inisialisasi halaman Dashboard Guru
+function initProfileModal() {
+  const openBtn = document.getElementById("open-profile-modal-btn");
+  const modal = document.getElementById("edit-profile-modal");
+  const closeBtn = document.getElementById("close-profile-modal-btn");
+  const cancelBtn = document.getElementById("cancel-profile-modal-btn");
+  const form = document.getElementById("edit-profile-form");
+  const banner = document.getElementById("profile-modal-banner");
+  const fullNameInput = document.getElementById("profile-fullname-input");
+  const emailInput = document.getElementById("profile-email-input");
+  const currentPassInput = document.getElementById("profile-current-password");
+  const newPassInput = document.getElementById("profile-new-password");
+  const confirmPassInput = document.getElementById("profile-confirm-password");
+  const submitBtn = document.getElementById("submit-profile-modal-btn");
+  const dashboardBanner = document.getElementById("dashboard-banner");
+
+  function setOpen(isOpen) {
+    if (!modal) return;
+    modal.classList.toggle("hidden", !isOpen);
+    modal.classList.toggle("flex", isOpen);
+    if (isOpen) {
+      hideBanner(banner);
+      if (fullNameInput) fullNameInput.value = state.teacher?.fullName || "";
+      if (emailInput) emailInput.value = state.teacher?.email || "";
+      if (currentPassInput) currentPassInput.value = "";
+      if (newPassInput) newPassInput.value = "";
+      if (confirmPassInput) confirmPassInput.value = "";
+    }
+  }
+
+  openBtn?.addEventListener("click", () => setOpen(true));
+  closeBtn?.addEventListener("click", () => setOpen(false));
+  cancelBtn?.addEventListener("click", () => setOpen(false));
+  modal?.addEventListener("click", (event) => {
+    if (event.target === modal) setOpen(false);
+  });
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideBanner(banner);
+
+    const fullName = (fullNameInput?.value || "").trim();
+    const email = (emailInput?.value || "").trim();
+    const currentPassword = currentPassInput?.value || "";
+    const newPassword = newPassInput?.value || "";
+    const confirmPassword = confirmPassInput?.value || "";
+
+    if (fullName.length < 2) {
+      showBanner(banner, "error", "Nama lengkap minimal 2 karakter.");
+      return;
+    }
+    if (!email || !email.includes("@")) {
+      showBanner(banner, "error", "Masukkan format email yang valid.");
+      return;
+    }
+    if (newPassword.length > 0) {
+      if (!currentPassword) {
+        showBanner(
+          banner,
+          "error",
+          "Masukkan kata sandi saat ini untuk mengganti kata sandi."
+        );
+        return;
+      }
+      if (newPassword.length < 6) {
+        showBanner(banner, "error", "Kata sandi baru minimal 6 karakter.");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showBanner(banner, "error", "Konfirmasi kata sandi baru tidak cocok.");
+        return;
+      }
+    }
+
+    try {
+      setButtonLoading(submitBtn, true, "Menyimpan...");
+      const payload = {
+        fullName,
+        email,
+        ...(newPassword.length > 0 ? { currentPassword, newPassword } : {}),
+      };
+      const data = await authApi.updateProfile(payload);
+      if (data?.teacher) {
+        state.teacher = data.teacher;
+        const nameEl = document.getElementById("teacher-name");
+        const emailEl = document.getElementById("teacher-email");
+        if (nameEl) nameEl.textContent = data.teacher.fullName;
+        if (emailEl) emailEl.textContent = data.teacher.email;
+      }
+      setOpen(false);
+      showBanner(
+        dashboardBanner,
+        "success",
+        "Profil akun guru berhasil diperbarui."
+      );
+    } catch (err) {
+      showBanner(banner, "error", err.message || "Gagal memperbarui profil.");
+    } finally {
+      setButtonLoading(submitBtn, false);
+    }
+  });
+}
+
 async function initDashboard() {
+  initThemeToggle();
   const teacher = await ensureAuthenticated();
   if (!teacher) return;
 
@@ -1395,8 +1970,12 @@ async function initDashboard() {
   });
 
   const tabs = initTabs();
+  initProfileModal();
+  initQuizModeFilters();
+  initSessionModeFilters();
   initAnalyticsTab();
   initPreviewModal();
+  initAiQuizGeneratorModal();
   initUploadForm();
   await loadQuizzes();
 

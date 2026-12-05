@@ -16,6 +16,7 @@ import {
 } from "../src/game/scoringEngine.js";
 import {
   DEFAULT_COLOR_PALETTE_ID,
+  MAX_PLAYERS_PER_ROOM,
   PIN_ALPHABET,
   PRIMARY_COLOR_HEXES,
   SECONDARY_COLOR_HEXES,
@@ -27,7 +28,10 @@ import {
 } from "../src/game/roomManager.js";
 import {
   PHASES,
+  REVEAL_ANSWER_VERDICT_DURATION_MS,
+  advanceAfterRevealAnswer,
   advancePhase,
+  clearRevealTimer,
   disconnectPlayer,
   finishRevealToNextPhase,
   getRevealAnswerStageTransition,
@@ -36,8 +40,10 @@ import {
   reconnectPlayer,
   resetRoomForPlayAgain,
   startGame,
+  startRevealAnswerTimerState,
   submitDecoy,
   submitVote,
+  toggleRevealAnswerPause,
   updatePlayerColor,
 } from "../src/game/gameEngine.js";
 
@@ -542,5 +548,109 @@ describe("Suite 3: roomManager.js & gameEngine.js", () => {
     assert.equal(room.phase, PHASES.LOBBY);
     assert.equal(p1.score, 0);
     assert.equal(room.completedRounds.length, 0);
+  });
+
+  it("mendukung countdown 60 detik, tahan/lanjut timer guru, dan lanjut manual anti race condition", () => {
+    assert.equal(REVEAL_ANSWER_VERDICT_DURATION_MS, 60_000);
+
+    const rng = createSeededRng(77);
+    const room = createRoom({
+      hostSocketId: "host_rev",
+      teacherId: "t_rev",
+      quiz: {
+        id: "quiz_rev",
+        title: "Uji Kontrol Reveal Guru",
+        questions: [
+          {
+            id: "q1",
+            questionText: "Ibu kota Jawa Barat?",
+            correctAnswer: "Bandung",
+            explanation: "Bandung adalah ibu kota provinsi Jawa Barat.",
+          },
+          {
+            id: "q2",
+            questionText: "Planet terbesar?",
+            correctAnswer: "Jupiter",
+            explanation: "Jupiter adalah planet terbesar di tata surya.",
+          },
+        ],
+      },
+      settings: { timerEnabled: true, writingDurationSec: 45, votingDurationSec: 30 },
+    });
+
+    const p1 = joinPlayer(room, { socketId: "s1", nickname: "Ayu" }).player;
+    const p2 = joinPlayer(room, { socketId: "s2", nickname: "Budi" }).player;
+
+    startGame(room);
+    submitDecoy(room, p1.playerId, "Bogor");
+    submitDecoy(room, p2.playerId, "Cimahi");
+    advancePhase(room, { rng }); // -> VOTING
+
+    const realOpt = room.currentRound.displayOptions.find((o) => o.isReal);
+    submitVote(room, p1.playerId, realOpt.optionId);
+    submitVote(room, p2.playerId, realOpt.optionId);
+    advancePhase(room, { rng }); // -> REVEALING_ANSWER (karena semua pilih jawaban asli)
+
+    startRevealAnswerTimerState(room, { now: 1_000_000 });
+    const verdictTx = getRevealAnswerStageTransition(room, "VERDICT");
+    assert.equal(verdictTx.hostPayload.revealDurationMs, 60_000);
+    assert.equal(verdictTx.hostPayload.revealEndsAt, 1_060_000);
+    assert.equal(verdictTx.hostPayload.isPaused, false);
+
+    // Pause setelah 20 detik berjalan -> sisa 40 detik (40.000 ms)
+    const genBeforePause = room.revealGeneration || 0;
+    const paused = toggleRevealAnswerPause(room, { now: 1_020_000 });
+    assert.equal(paused.ok, true);
+    assert.equal(paused.isPaused, true);
+    assert.equal(paused.remainingMs, 40_000);
+    assert.equal(paused.revealEndsAt, null);
+    assert.equal(room.revealGeneration, genBeforePause + 1);
+
+    // Resume setelah dijelaskan 50 detik -> jalan ulang 40 detik dari waktu resume
+    const resumed = toggleRevealAnswerPause(room, { now: 1_070_000 });
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.isPaused, false);
+    assert.equal(resumed.remainingMs, 40_000);
+    assert.equal(resumed.revealEndsAt, 1_110_000);
+
+    // Guru klik Lanjut -> langsung pindah ke ROUND_RECAP tanpa menunggu timer habis
+    const nextTx = advanceAfterRevealAnswer(room);
+    assert.equal(nextTx.ok, true);
+    assert.equal(nextTx.phase, PHASES.ROUND_RECAP);
+
+    // Panggilan kedua bersamaan (misal race condition timer vs klik manual) harus ditolak aman
+    const duplicateTx = advanceAfterRevealAnswer(room);
+    assert.equal(duplicateTx.ok, false);
+    assert.equal(duplicateTx.code, "INVALID_PHASE");
+
+    clearRevealTimer(room);
+  });
+
+  it("membatasi maksimal 8 pemain per room Mode Tipu-Tipu", () => {
+    assert.equal(MAX_PLAYERS_PER_ROOM, 8);
+    const room = createRoom({
+      hostSocketId: "h_cap",
+      teacherId: "t_cap",
+      quiz: {
+        id: "q_cap",
+        title: "Uji Kapasitas Room",
+        questions: [
+          {
+            id: "qc1",
+            questionText: "Q1?",
+            correctAnswer: "A1",
+          },
+        ],
+      },
+    });
+
+    for (let i = 1; i <= MAX_PLAYERS_PER_ROOM; i += 1) {
+      const res = joinPlayer(room, { socketId: `s_${i}`, nickname: `Siswa ${i}` });
+      assert.equal(res.ok, true);
+    }
+
+    const extra = joinPlayer(room, { socketId: "s_9", nickname: "Siswa 9" });
+    assert.equal(extra.ok, false);
+    assert.equal(extra.code, "ROOM_FULL");
   });
 });

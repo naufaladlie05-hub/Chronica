@@ -9,6 +9,9 @@ export const env = {
   DATABASE_URL: process.env.DATABASE_URL || "",
   JWT_SECRET: process.env.JWT_SECRET || "chronica-dev-secret-ganti-di-production",
   BASE_URL: process.env.BASE_URL || "http://localhost:3000",
+  CLIENT_URL: process.env.CLIENT_URL || "",
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+  GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
 };
 
 // Memvalidasi variabel environment wajib sebelum server menerima trafik

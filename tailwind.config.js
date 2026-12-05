@@ -1,5 +1,6 @@
 // Konfigurasi Tailwind CSS untuk CHRONICA sesuai DESIGN_SYSTEM.md
 export default {
+  darkMode: "class",
   content: ["./public/**/*.html", "./public/js/**/*.js"],
   theme: {
     extend: {
@@ -32,7 +33,8 @@ export default {
         },
       },
       fontFamily: {
-        pixel: ['"Pixelify Sans"', "monospace"],
+        pixel: ['"Chakra Petch"', "sans-serif"],
+        monoPin: ['"JetBrains Mono"', "monospace"],
         sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
         condensed: ['"Roboto Condensed"', "sans-serif"],
       },

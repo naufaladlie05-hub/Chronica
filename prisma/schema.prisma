@@ -8,6 +8,12 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Mode permainan CHRONICA (Fase 1 & Fase 2)
+enum GameMode {
+  DECEPTION    // Mode Tipu-Tipu (Fase 1)
+  EXPLORATION  // Mode Eksplorasi 2D PG (Fase 2)
+}
+
 // Akun Guru / Dosen (Host permainan dan pengelola kuis)
 model Teacher {
   id           String        @id @default(cuid())
@@ -19,11 +25,26 @@ model Teacher {
   sessions     GameSession[]
 }
 
+// Akun Siswa opsional (untuk sinkronisasi karakter 8x8, riwayat, arsip AI, badges, & solo mode)
+model Student {
+  id             String          @id @default(cuid())
+  name           String
+  email          String          @unique
+  passwordHash   String
+  primaryColor   String          @default("#AC3232")
+  secondaryColor String          @default("#F3F1D8")
+  badgesJson     Json            @default("[]")
+  createdAt      DateTime        @default(now())
+  sessions       SessionPlayer[]
+  evaluations    AiEvaluation[]
+}
+
 // Paket soal kuis (bisa berupa template bawaan sistem atau unggahan kustom guru)
 model Quiz {
   id          String        @id @default(cuid())
   title       String
   description String?
+  mode        GameMode      @default(DECEPTION)
   isTemplate  Boolean       @default(false) // true = paket soal bawaan sistem
   teacherId   String?                       // null jika paket soal template bawaan
   teacher     Teacher?      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
@@ -34,52 +55,67 @@ model Quiz {
 
 // Butir pertanyaan di dalam suatu paket kuis
 model Question {
-  id            String     @id @default(cuid())
-  quizId        String
-  quiz          Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  orderIndex    Int
-  questionText  String
-  correctAnswer String
-  explanation   String?
-  roundLogs     RoundLog[]
+  id                  String               @id @default(cuid())
+  quizId              String
+  quiz                Quiz                 @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  orderIndex          Int
+  questionText        String
+  correctAnswer       String
+  optionsJson         Json?                // Format EXPLORATION: {"A": "...", "B": "...", "C": "...", "D": "..."}
+  explanation         String?
+  roundLogs           RoundLog[]
+  explorationAttempts ExplorationAttempt[]
 }
 
-// Riwayat sesi permainan multiplayer yang telah dijalankan
+// Riwayat sesi permainan multiplayer maupun solo exploration yang telah dijalankan
 model GameSession {
-  id           String          @id @default(cuid())
-  pin          String
-  quizId       String
-  quiz         Quiz            @relation(fields: [quizId], references: [id], onDelete: Restrict)
-  teacherId    String
-  teacher      Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  timerEnabled Boolean         @default(true)
-  status       String          @default("COMPLETED") // COMPLETED | ABORTED
-  startedAt    DateTime        @default(now())
-  endedAt      DateTime?
-  players      SessionPlayer[]
-  rounds       RoundLog[]
+  id                  String               @id @default(cuid())
+  pin                 String
+  quizId              String
+  quiz                Quiz                 @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  teacherId           String?
+  teacher             Teacher?             @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  mode                GameMode             @default(DECEPTION)
+  isSolo              Boolean              @default(false)
+  explorationConfig   Json?
+  timerEnabled        Boolean              @default(true)
+  status              String               @default("COMPLETED") // COMPLETED | ABORTED
+  hiddenByTeacher     Boolean              @default(false)
+  startedAt           DateTime             @default(now())
+  endedAt             DateTime?
+  players             SessionPlayer[]
+  rounds              RoundLog[]
+  explorationAttempts ExplorationAttempt[]
+  evaluations         AiEvaluation[]
 }
 
 // Data statistik dan skor akhir tiap siswa dalam satu sesi permainan
 model SessionPlayer {
-  id                String            @id @default(cuid())
-  sessionId         String
-  session           GameSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  nickname          String
-  colorPaletteId    String
-  finalScore        Int               @default(0)
-  finalRank         Int               @default(0)
-  correctCount      Int               @default(0)
-  wrongCount        Int               @default(0)
-  fooledOthersCount Int               @default(0) // Berapa kali berhasil menipu pemain lain
-  fooledByCount     Int               @default(0) // Berapa kali tertipu jawaban palsu
-  avgAnswerMs       Int               @default(0) // Rata-rata kecepatan tebak benar (ms)
-  awardTitle        String?                       // Julukan akhir (misal: Raja Tipu)
-  decoys            DecoySubmission[]
-  votes             VoteRecord[]
+  id                  String               @id @default(cuid())
+  sessionId           String
+  session             GameSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId           String?
+  student             Student?             @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  nickname            String
+  colorPaletteId      String
+  finalScore          Int                  @default(0)
+  finalRank           Int                  @default(0)
+  correctCount        Int                  @default(0)
+  wrongCount          Int                  @default(0)
+  fooledOthersCount   Int                  @default(0) // Berapa kali berhasil menipu pemain lain
+  fooledByCount       Int                  @default(0) // Berapa kali tertipu jawaban palsu
+  avgAnswerMs         Int                  @default(0) // Rata-rata kecepatan tebak benar (ms)
+  peekCount           Int                  @default(0) // Jumlah peti yang pernah diintip (EXPLORATION)
+  finishTimeMs        Int?                             // Waktu penyelesaian seluruh peti (ms)
+  awardTitle          String?                          // Julukan akhir (misal: Raja Tipu)
+  hiddenByStudent     Boolean              @default(false)
+  decoys              DecoySubmission[]
+  votes               VoteRecord[]
+  explorationAttempts ExplorationAttempt[]
+  aiEvaluation        AiEvaluation?
 }
 
-// Catatan hasil per ronde (soal) untuk analitik miskonsepsi kelas
+// Catatan hasil per ronde (soal) untuk analitik miskonsepsi kelas Mode Tipu-Tipu
 model RoundLog {
   id           String            @id @default(cuid())
   sessionId    String
@@ -117,4 +153,38 @@ model VoteRecord {
   isCorrect      Boolean
   responseTimeMs Int
   pointsEarned   Int
+}
+
+// Catatan jawaban peti siswa pada Mode Eksplorasi 2D (menjamin aturan keras 1x jawab per peti per siswa)
+model ExplorationAttempt {
+  id              String        @id @default(cuid())
+  sessionId       String
+  session         GameSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionPlayerId String
+  player          SessionPlayer @relation(fields: [sessionPlayerId], references: [id], onDelete: Cascade)
+  questionId      String
+  question        Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  anchorIndex     Int
+  wasPeeked       Boolean       @default(false)
+  selectedOption  String?
+  isCorrect       Boolean       @default(false)
+  pointsAwarded   Int           @default(0)
+  answeredAt      DateTime      @default(now())
+
+  @@unique([sessionPlayerId, questionId])
+}
+
+// Cache permanen hasil evaluasi AI pasca-main (1x generate per pemain per sesi)
+model AiEvaluation {
+  id              String        @id @default(cuid())
+  sessionId       String
+  session         GameSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionPlayerId String        @unique
+  player          SessionPlayer @relation(fields: [sessionPlayerId], references: [id], onDelete: Cascade)
+  studentId       String?
+  student         Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  mode            GameMode
+  resultJson      Json
+  hiddenByStudent Boolean       @default(false)
+  createdAt       DateTime      @default(now())
 }

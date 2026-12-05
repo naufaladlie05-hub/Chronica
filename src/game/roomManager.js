@@ -2,6 +2,11 @@ import crypto from "node:crypto";
 
 // Alfabet PIN 4 huruf kapital (tanpa huruf ambigu I, O, L agar mudah dibaca di proyektor)
 export const PIN_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
+export const MAX_PLAYERS_PER_ROOM = 8;
+
+const ROOM_IDLE_TTL_MS = 45 * 60 * 1000;
+const ROOM_MAX_AGE_TTL_MS = 2 * 60 * 60 * 1000;
+const ROOM_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 // Daftar 8 Warna Primer karakter Redspin.png (badan atas)
 export const PRIMARY_COLOR_HEXES = [
@@ -64,6 +69,20 @@ export function isValidColorPaletteId(input) {
 
 // Penyimpanan seluruh room permainan aktif di RAM: Map<PIN, RoomState>
 const rooms = new Map();
+let externalPinChecker = null;
+let roomSweeperHandle = null;
+
+// Mendaftarkan pemeriksa PIN lintas mode (mis. exploreRooms) agar PIN tidak bertabrakan
+export function setExternalPinChecker(fn) {
+  externalPinChecker = typeof fn === "function" ? fn : null;
+}
+
+// Memperbarui timestamp aktivitas terakhir room untuk TTL sweeper
+export function touchRoom(room) {
+  if (room) {
+    room.lastActivityAt = Date.now();
+  }
+}
 
 // Menghasilkan nilai integer dalam rentang [min, max] untuk pengaturan durasi timer
 function clampDuration(value, fallback, min = 10, max = 180) {
@@ -80,7 +99,7 @@ export function generateUniquePin(maxAttempts = 100) {
       const idx = crypto.randomInt(0, PIN_ALPHABET.length);
       pin += PIN_ALPHABET[idx];
     }
-    if (!rooms.has(pin)) {
+    if (!rooms.has(pin) && !(externalPinChecker && externalPinChecker(pin))) {
       return pin;
     }
   }
@@ -101,7 +120,7 @@ export function createEmptyRoundState() {
 }
 
 // Membuat objek data pemain baru di lobby lengkap dengan token reconnect
-export function createPlayerRecord({ socketId, nickname, colorPaletteId }) {
+export function createPlayerRecord({ socketId, nickname, colorPaletteId, studentId = null }) {
   const parsedColor = parseColorPaletteInput(colorPaletteId);
   const cleanPalette = parsedColor
     ? parsedColor.colorPaletteId
@@ -111,6 +130,7 @@ export function createPlayerRecord({ socketId, nickname, colorPaletteId }) {
     playerId: crypto.randomUUID(),
     sessionToken: crypto.randomBytes(24).toString("hex"),
     socketId: socketId || null,
+    studentId: studentId || null,
     nickname: String(nickname || "").trim(),
     colorPaletteId: cleanPalette,
     isConnected: true,
@@ -160,6 +180,7 @@ export function createRoom({ hostSocketId, teacherId, quiz, settings = {} }) {
     revealTimerHandle: null,
     revealGeneration: 0,
     startedAt: new Date(),
+    lastActivityAt: Date.now(),
     endedAt: null,
     players: new Map(),
     currentRound: createEmptyRoundState(),
@@ -233,4 +254,38 @@ export function clearAllRooms() {
     room.revealGeneration += 1;
   }
   rooms.clear();
+}
+
+// Membersihkan room basi/idle secara berkala agar RAM 512MB tetap sehat
+export function sweepStaleRooms(now = Date.now()) {
+  let removed = 0;
+  for (const [pin, room] of rooms.entries()) {
+    const startedMs = room.startedAt ? room.startedAt.getTime() : now;
+    const lastMs = room.lastActivityAt || startedMs;
+    const isIdleState = room.phase === "LOBBY" || room.phase === "FINAL_PODIUM";
+    const expiredIdle = isIdleState && now - lastMs > ROOM_IDLE_TTL_MS;
+    const expiredMaxAge = now - startedMs > ROOM_MAX_AGE_TTL_MS;
+    if (expiredIdle || expiredMaxAge) {
+      deleteRoom(pin);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+export function startRoomSweeper() {
+  if (roomSweeperHandle) return;
+  roomSweeperHandle = setInterval(() => {
+    sweepStaleRooms();
+  }, ROOM_SWEEP_INTERVAL_MS);
+  if (typeof roomSweeperHandle.unref === "function") {
+    roomSweeperHandle.unref();
+  }
+}
+
+export function stopRoomSweeper() {
+  if (roomSweeperHandle) {
+    clearInterval(roomSweeperHandle);
+    roomSweeperHandle = null;
+  }
 }

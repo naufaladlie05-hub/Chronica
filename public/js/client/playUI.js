@@ -50,7 +50,7 @@ function createClientTimerBadge(phaseEndsAt) {
 
   const badge = el("span", {
     className:
-      "inline-flex items-center justify-center rounded-full border-[1.5px] border-chronica-navy bg-chronica-yellow px-3 py-0.5 font-pixel text-[14px] font-bold text-chronica-navy",
+      "inline-flex items-center justify-center rounded-full border-[1.5px] border-chronica-navy bg-chronica-yellow px-3 py-0.5 font-monoPin text-[14px] font-extrabold tracking-wider text-chronica-navy",
     text: formatRemaining((phaseEndsAt - Date.now()) / 1000),
   });
 
@@ -211,7 +211,7 @@ export function renderJoinView(root, initialState, actions) {
 
   const pinInput = el("input", {
     className:
-      "mt-1.5 w-full rounded-chronica-md border-2 border-chronica-navy bg-chronica-white px-4 py-3 text-center font-pixel text-[28px] font-bold uppercase tracking-[0.25em] text-chronica-navy focus:border-chronica-coral focus:outline-none",
+      "mt-1.5 w-full rounded-chronica-md border-2 border-chronica-navy bg-chronica-white px-4 py-3 text-center font-monoPin text-[28px] font-extrabold uppercase tracking-[0.28em] text-chronica-navy focus:border-chronica-coral focus:outline-none",
     attrs: {
       id: "join-pin-input",
       type: "text",
@@ -271,7 +271,7 @@ export function renderJoinView(root, initialState, actions) {
               nickname,
               colorPaletteId: chosenPalette,
             });
-          } catch {
+          } finally {
             setButtonLoading(submitBtn, false);
           }
         },
@@ -370,7 +370,7 @@ export function renderClientLobbyView(root, state, actions) {
         text: `TERHUBUNG KE LOBBY • ${state.quizTitle || "CHRONICA"}`,
       }),
       el("p", {
-        className: "font-pixel text-[48px] font-bold leading-none text-chronica-coral",
+        className: "font-monoPin text-[46px] font-extrabold leading-none tracking-[0.22em] text-chronica-coral",
         text: state.pin,
       })
     ),
@@ -1027,10 +1027,146 @@ export function renderClientFinalPodiumView(root, payload, actions) {
     },
   });
 
+  const cachedEval = actions.getCachedAiEvaluation?.(payload.sessionPlayerId);
+  const aiErrorBanner = el("div", { className: "hidden" });
+
+  function openAiEvaluationModal(evaluation) {
+    const existingOverlay = document.getElementById("client-ai-eval-modal");
+    existingOverlay?.remove();
+
+    const closeBtn = el("button", {
+      className:
+        "rounded-chronica-sm border-2 border-chronica-navy bg-chronica-cream px-3 py-1 text-xs font-bold text-chronica-navy hover:bg-chronica-coral hover:text-chronica-creamSoft",
+      text: "Tutup",
+      attrs: { type: "button" },
+      on: { click: () => overlay.remove() },
+    });
+
+    const topicsList = el(
+      "ul",
+      { className: "list-disc space-y-1 pl-5 text-xs text-chronica-navy" },
+      ...(evaluation.topik_perlu_diperkuat || []).map((t) =>
+        el("li", { text: t })
+      )
+    );
+
+    const overlay = el(
+      "div",
+      {
+        className:
+          "fixed inset-0 z-50 flex items-center justify-center bg-chronica-navy/80 p-4 backdrop-blur-sm",
+        attrs: {
+          id: "client-ai-eval-modal",
+          role: "dialog",
+          "aria-modal": "true",
+        },
+        on: {
+          click: (e) => {
+            if (e.target === overlay) overlay.remove();
+          },
+        },
+      },
+      el(
+        "div",
+        {
+          className:
+            "max-h-[85vh] w-full max-w-md space-y-4 overflow-y-auto rounded-chronica-2xl border-[3px] border-chronica-navy bg-chronica-creamSoft p-5 text-left text-chronica-navy shadow-retro-lg",
+        },
+        el(
+          "div",
+          { className: "flex items-center justify-between gap-2 border-b border-chronica-navy/15 pb-3" },
+          el(
+            "div",
+            {},
+            el("span", {
+              className:
+                "inline-block rounded-full bg-chronica-yellow px-2.5 py-0.5 text-[10px] font-extrabold text-chronica-navy",
+              text: "EVALUASI AI CHRONICA",
+            }),
+            el("h2", {
+              className: "mt-1 font-sans text-lg font-bold text-chronica-navy",
+              text: "Rapor & Ringkasan Materi",
+            })
+          ),
+          closeBtn
+        ),
+        el(
+          "section",
+          { className: "rounded-chronica-lg border-2 border-chronica-navy/15 bg-chronica-white p-3.5" },
+          el("h3", {
+            className: "text-xs font-extrabold uppercase tracking-wide text-chronica-coralHover",
+            text: "Ringkasan Performa",
+          }),
+          el("p", {
+            className: "mt-1 text-xs leading-relaxed text-chronica-navy",
+            text: evaluation.ringkasan_performa,
+          })
+        ),
+        (evaluation.topik_perlu_diperkuat || []).length > 0
+          ? el(
+              "section",
+              { className: "rounded-chronica-lg border-2 border-chronica-navy/15 bg-chronica-white p-3.5" },
+              el("h3", {
+                className: "text-xs font-extrabold uppercase tracking-wide text-chronica-coralHover",
+                text: "Topik Perlu Diperkuat",
+              }),
+              el("div", { className: "mt-1.5" }, topicsList)
+            )
+          : null,
+        el(
+          "section",
+          { className: "rounded-chronica-lg border-2 border-chronica-navy/15 bg-chronica-white p-3.5" },
+          el("h3", {
+            className: "text-xs font-extrabold uppercase tracking-wide text-chronica-success",
+            text: "Materi Ringkas & Tips",
+          }),
+          el("p", {
+            className: "mt-1 whitespace-pre-line text-xs leading-relaxed text-chronica-navy",
+            text: evaluation.materi_ringkas,
+          })
+        )
+      )
+    );
+
+    document.body.appendChild(overlay);
+  }
+
+  const aiEvalBtn = el("button", {
+    className:
+      "w-full rounded-chronica-md border-2 border-chronica-navy bg-chronica-yellow px-5 py-3.5 font-pixel text-lg font-bold text-chronica-navy transition-colors hover:bg-chronica-cream disabled:cursor-not-allowed disabled:opacity-60",
+    text: cachedEval ? "Buka Hasil Evaluasi" : "Lihat Evaluasi AI",
+    attrs: {
+      type: "button",
+      ...(payload.sessionId && payload.sessionPlayerId ? {} : { disabled: true }),
+    },
+    on: {
+      click: async () => {
+        aiErrorBanner.className = "hidden";
+        aiErrorBanner.textContent = "";
+        try {
+          setButtonLoading(aiEvalBtn, true, "Menyiapkan Evaluasi AI...");
+          const evaluation = await actions.onRequestAiEvaluation({
+            sessionId: payload.sessionId,
+            sessionPlayerId: payload.sessionPlayerId,
+          });
+          aiEvalBtn.dataset.originalText = "Buka Hasil Evaluasi";
+          setButtonLoading(aiEvalBtn, false);
+          openAiEvaluationModal(evaluation);
+        } catch (err) {
+          setButtonLoading(aiEvalBtn, false);
+          aiErrorBanner.className =
+            "rounded-chronica-md border-2 border-chronica-danger bg-[#FFF0F0] px-4 py-2.5 text-xs font-bold text-[#9E1C1A]";
+          aiErrorBanner.textContent =
+            err.message || "Gagal memuat Evaluasi AI saat ini.";
+        }
+      },
+    },
+  });
+
   root.appendChild(
     el(
       "section",
-      { className: "space-y-5 text-center" },
+      { className: "space-y-4 text-center" },
       el("h1", {
         className: "font-pixel text-[36px] font-bold text-chronica-coral",
         text: "HASIL AKHIR",
@@ -1063,6 +1199,8 @@ export function renderClientFinalPodiumView(root, payload, actions) {
         }),
         awardsBlock
       ),
+      aiErrorBanner,
+      aiEvalBtn,
       newGameBtn
     )
   );

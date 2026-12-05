@@ -39,6 +39,9 @@ export function createHostSocket(handlers = {}) {
   socket.on("game:phase_voting", (data) => handlers.onPhaseVoting?.(data));
   socket.on("game:reveal_decoy", (data) => handlers.onRevealDecoy?.(data));
   socket.on("game:reveal_answer", (data) => handlers.onRevealAnswer?.(data));
+  socket.on("game:reveal_timer_state", (data) =>
+    handlers.onRevealTimerState?.(data)
+  );
   socket.on("game:round_recap", (data) => handlers.onRoundRecap?.(data));
   socket.on("game:final_podium", (data) => handlers.onFinalPodium?.(data));
   socket.on("game:timer_waiting_min", (data) =>
@@ -50,6 +53,9 @@ export function createHostSocket(handlers = {}) {
     startGame: (pin) => emitWithAck("host:start_game", { pin }),
     nextStep: (pin) => emitWithAck("host:next_step", { pin }),
     skipReveal: (pin) => emitWithAck("host:skip_reveal", { pin }),
+    toggleRevealPause: (pin) =>
+      emitWithAck("host:toggle_reveal_pause", { pin }),
+    nextAfterReveal: (pin) => emitWithAck("host:next_after_reveal", { pin }),
     playAgain: (pin) => emitWithAck("host:play_again", { pin }),
     disconnect: () => socket.disconnect(),
   };

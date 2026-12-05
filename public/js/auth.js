@@ -4,6 +4,7 @@ import {
   setButtonLoading,
   showBanner,
 } from "./shared/domUtils.js";
+import { initThemeToggle } from "./shared/theme.js";
 
 // Mengarahkan guru ke dashboard jika sesi login sudah aktif
 async function redirectIfAuthenticated() {
@@ -47,7 +48,7 @@ function initLoginForm(banner) {
     showBanner(
       banner,
       "info",
-      "Pada Fase 1, reset kata sandi dilakukan oleh pengelola/admin laboratorium. Pastikan Anda mencatat kata sandi akun guru Anda."
+      "Untuk reset kata sandi akun guru, silakan hubungi pengelola atau administrator sistem CHRONICA."
     );
   });
 
@@ -145,6 +146,7 @@ function initRegisterForm(banner) {
 }
 
 const banner = document.getElementById("auth-banner");
+initThemeToggle();
 redirectIfAuthenticated();
 initPasswordToggles();
 initLoginForm(banner);
