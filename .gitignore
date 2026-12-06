@@ -35,3 +35,6 @@ unity_exploration/Build/
 unity_exploration/Builds/
 unity_exploration/Logs/
 unity_exploration/UserSettings/
+
+design/*
+!design/Chronica_fix.fig

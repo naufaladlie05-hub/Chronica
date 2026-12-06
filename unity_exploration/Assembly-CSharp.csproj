@@ -63,6 +63,7 @@
     <Compile Include="Assets\Scripts\ChestManager.cs" />
     <Compile Include="Assets\Scripts\RemotePlayerAvatar.cs" />
     <Compile Include="Assets\Scripts\ExploreModels.cs" />
+    <Compile Include="Assets\Scripts\HudSafeAreaPanel.cs" />
     <Compile Include="Assets\Scripts\ChestInteractable.cs" />
     <Compile Include="Assets\Scripts\LanternGlowPulse.cs" />
     <Compile Include="Assets\Scripts\DualColorPaletteSwapper.cs" />

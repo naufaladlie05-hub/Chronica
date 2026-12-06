@@ -22,7 +22,7 @@ class BadgeMeta {
 class ChronicaConstants {
   static const String defaultServerUrl = String.fromEnvironment(
     'SERVER_URL',
-    defaultValue: 'http://192.168.0.4:3000',
+    defaultValue: 'https://chronica-production.up.railway.app',
   );
   static const String defaultPalettePrimary = '#AC3232';
   static const String defaultPaletteSecondary = '#F3F1D8';

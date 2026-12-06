@@ -317,59 +317,68 @@ class _ExploreWebviewScreenState extends State<ExploreWebviewScreen> {
                         : Stack(
                             fit: StackFit.expand,
                             children: [
-                              InAppWebView(
-                                initialUrlRequest: URLRequest(
-                                  url: WebUri('http://localhost:$_port/index.html'),
+                              ColoredBox(
+                                color: ChronicaColors.navy,
+                                child: SafeArea(
+                                  left: true,
+                                  top: true,
+                                  right: true,
+                                  bottom: true,
+                                  child: InAppWebView(
+                                    initialUrlRequest: URLRequest(
+                                      url: WebUri('http://localhost:$_port/index.html'),
+                                    ),
+                                    initialSettings: InAppWebViewSettings(
+                                      javaScriptEnabled: true,
+                                      mediaPlaybackRequiresUserGesture: false,
+                                      domStorageEnabled: true,
+                                      allowFileAccess: false,
+                                      transparentBackground: false,
+                                      useHybridComposition: true,
+                                    ),
+                                    onWebViewCreated: (controller) {
+                                      controller.addJavaScriptHandler(
+                                        handlerName: 'onUnityReady',
+                                        callback: (_) {
+                                          _injectSessionPayload(controller);
+                                          return <String, dynamic>{'ok': true};
+                                        },
+                                      );
+                                      controller.addJavaScriptHandler(
+                                        handlerName: 'onExploreStateChanged',
+                                        callback: (args) {
+                                          _handleExploreStateChanged(args);
+                                          return <String, dynamic>{'ok': true};
+                                        },
+                                      );
+                                      controller.addJavaScriptHandler(
+                                        handlerName: 'onExploreFinished',
+                                        callback: (args) {
+                                          _handleExploreFinished(args);
+                                          return <String, dynamic>{'ok': true};
+                                        },
+                                      );
+                                    },
+                                    onReceivedError: (controller, request, error) {
+                                      if (request.isForMainFrame != false && mounted) {
+                                        setState(() {
+                                          _waitingInLobby = false;
+                                          _serverError =
+                                              'Gagal memuat peta 2D (${error.description}).';
+                                        });
+                                      }
+                                    },
+                                    onRenderProcessGone: (controller, detail) {
+                                      if (mounted) {
+                                        setState(() {
+                                          _waitingInLobby = false;
+                                          _serverError =
+                                              'Tampilan WebGL terhenti oleh sistem perangkat. Silakan coba masuk kembali.';
+                                        });
+                                      }
+                                    },
+                                  ),
                                 ),
-                                initialSettings: InAppWebViewSettings(
-                                  javaScriptEnabled: true,
-                                  mediaPlaybackRequiresUserGesture: false,
-                                  domStorageEnabled: true,
-                                  allowFileAccess: false,
-                                  transparentBackground: false,
-                                  useHybridComposition: true,
-                                ),
-                                onWebViewCreated: (controller) {
-                                  controller.addJavaScriptHandler(
-                                    handlerName: 'onUnityReady',
-                                    callback: (_) {
-                                      _injectSessionPayload(controller);
-                                      return <String, dynamic>{'ok': true};
-                                    },
-                                  );
-                                  controller.addJavaScriptHandler(
-                                    handlerName: 'onExploreStateChanged',
-                                    callback: (args) {
-                                      _handleExploreStateChanged(args);
-                                      return <String, dynamic>{'ok': true};
-                                    },
-                                  );
-                                  controller.addJavaScriptHandler(
-                                    handlerName: 'onExploreFinished',
-                                    callback: (args) {
-                                      _handleExploreFinished(args);
-                                      return <String, dynamic>{'ok': true};
-                                    },
-                                  );
-                                },
-                                onReceivedError: (controller, request, error) {
-                                  if (request.isForMainFrame != false && mounted) {
-                                    setState(() {
-                                      _waitingInLobby = false;
-                                      _serverError =
-                                          'Gagal memuat peta 2D (${error.description}).';
-                                    });
-                                  }
-                                },
-                                onRenderProcessGone: (controller, detail) {
-                                  if (mounted) {
-                                    setState(() {
-                                      _waitingInLobby = false;
-                                      _serverError =
-                                          'Tampilan WebGL terhenti oleh sistem perangkat. Silakan coba masuk kembali.';
-                                    });
-                                  }
-                                },
                               ),
                               if (_waitingInLobby)
                                 _buildWaitingLobbyOverlay(context, auth),

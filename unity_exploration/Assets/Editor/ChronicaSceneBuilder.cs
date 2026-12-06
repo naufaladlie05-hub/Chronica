@@ -1328,6 +1328,7 @@ namespace Chronica.Editor
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
             canvasObj.AddComponent<GraphicRaycaster>();
 
@@ -1339,6 +1340,7 @@ namespace Chronica.Editor
             hudRect.anchorMax = Vector2.one;
             hudRect.offsetMin = Vector2.zero;
             hudRect.offsetMax = Vector2.zero;
+            playerHudGroup.AddComponent<HudSafeAreaPanel>();
 
             GameObject topBar = CreateStyledCard(playerHudGroup.transform, "TopBar", panelSprite, ColCream, ColNavy, 2f, 3f);
             RectTransform topRect = topBar.GetComponent<RectTransform>();
@@ -1386,7 +1388,13 @@ namespace Chronica.Editor
             joyBgRect.anchorMax = new Vector2(0f, 0f);
             joyBgRect.pivot = new Vector2(0f, 0f);
             joyBgRect.sizeDelta = new Vector2(152f, 152f);
-            joyBgRect.anchoredPosition = new Vector2(34f, 26f);
+            joyBgRect.anchoredPosition = new Vector2(88f, 64f);
+            Image joyBgImage = joyBg.GetComponent<Image>();
+            if (joyBgImage != null)
+            {
+                joyBgImage.raycastTarget = true;
+                joyBgImage.raycastPadding = new Vector4(-28f, -28f, -28f, -28f);
+            }
 
             GameObject joyHandle = CreateStyledCard(joyBg.transform, "Handle", panelSprite, ColCoral, ColNavy, 2f, 2f);
             RectTransform joyHandleRect = joyHandle.GetComponent<RectTransform>();
@@ -1394,10 +1402,16 @@ namespace Chronica.Editor
             joyHandleRect.anchorMax = new Vector2(0.5f, 0.5f);
             joyHandleRect.sizeDelta = new Vector2(64f, 64f);
             joyHandleRect.anchoredPosition = Vector2.zero;
+            Image joyHandleImage = joyHandle.GetComponent<Image>();
+            if (joyHandleImage != null)
+            {
+                joyHandleImage.raycastTarget = false;
+            }
 
             VirtualJoystick joy = joyBg.AddComponent<VirtualJoystick>();
             joy.background = joyBgRect;
             joy.handle = joyHandleRect;
+            joy.handleRange = 46f;
             playerCtrl.virtualJoystick = joy;
 
             Button interactBtn = CreateStyledButton(playerHudGroup.transform, "InteractButton", "Dekati Peti", panelSprite, ColYellow, ColNavy, 19, displayFont, out Text interactLbl, 2.5f, 4f);
@@ -1405,8 +1419,17 @@ namespace Chronica.Editor
             intRect.anchorMin = new Vector2(1f, 0f);
             intRect.anchorMax = new Vector2(1f, 0f);
             intRect.pivot = new Vector2(1f, 0f);
-            intRect.sizeDelta = new Vector2(198f, 68f);
-            intRect.anchoredPosition = new Vector2(-34f, 34f);
+            intRect.sizeDelta = new Vector2(200f, 74f);
+            intRect.anchoredPosition = new Vector2(-88f, 92f);
+            Image interactBgImage = interactBtn.GetComponent<Image>();
+            if (interactBgImage != null)
+            {
+                interactBgImage.raycastPadding = new Vector4(-16f, -16f, -16f, -16f);
+            }
+            if (interactLbl != null)
+            {
+                interactLbl.raycastTarget = false;
+            }
             playerCtrl.interactButton = interactBtn;
             playerCtrl.interactButtonText = interactLbl;
 
