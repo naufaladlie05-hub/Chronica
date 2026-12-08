@@ -36,5 +36,9 @@ unity_exploration/Builds/
 unity_exploration/Logs/
 unity_exploration/UserSettings/
 
+# File desain, dokumentasi internal, persiapan Expo, & konfigurasi deploy pribadi
 design/*
 !design/Chronica_fix.fig
+docs/
+expo_prep/
+render.yaml

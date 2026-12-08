@@ -182,7 +182,7 @@ async function initHostPage() {
       showBanner(
         banner,
         "error",
-        "Koneksi Socket.IO ke server terputus. Mencoba menyambung kembali..."
+        "Koneksi ke server terputus. Mencoba menyambung kembali..."
       );
     },
     onConnect: () => {

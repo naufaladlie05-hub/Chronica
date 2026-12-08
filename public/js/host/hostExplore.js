@@ -362,7 +362,7 @@ async function probeUnityWebglBuild(initPayload) {
       };
 
       if (runtimeBadge) {
-        runtimeBadge.textContent = "Runtime: Unity WebGL Aktif (/explore-webgl/)";
+        runtimeBadge.textContent = "Peta Eksplorasi 2D Aktif • Pantau pergerakan siswa secara langsung";
       }
       return true;
     }
@@ -373,7 +373,7 @@ async function probeUnityWebglBuild(initPayload) {
   unityContainer?.classList.add("hidden");
   canvasWrapper?.classList.remove("hidden");
   if (runtimeBadge) {
-    runtimeBadge.textContent = "Runtime: Fallback Preview Peta 2D Canvas";
+    runtimeBadge.textContent = "Mode Tampilan Ringan Peta 2D Aktif";
   }
   return false;
 }

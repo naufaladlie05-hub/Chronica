@@ -46,7 +46,7 @@ Agar pengunjung pameran dapat memindai QR Code dari HP mereka menggunakan intern
 ## Panduan Deploy Produksi (Render + Neon PostgreSQL)
 
 1. Siapkan database PostgreSQL aktif di **Neon** dan pastikan sudah di-push & seed (`npm run db:push` & `npm run db:seed`).
-2. Hubungkan repositori ke **Render** sebagai **Web Service** (file Blueprint `render.yaml` sudah tersedia).
+2. Hubungkan repositori ke **Render** sebagai **Web Service** (Build Command: `npm install && npm run build`, Start Command: `npm start`).
 3. Isi Environment Variables di dashboard Render:
    - `NODE_ENV=production`
    - `DATABASE_URL` (connection string Neon `?sslmode=require`)

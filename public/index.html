@@ -285,22 +285,15 @@
               id="gameplay-video-slot"
               class="relative aspect-video w-full overflow-hidden rounded-chronica-lg border border-white/10 bg-[#141122]"
             >
-              <div
-                id="gameplay-video-placeholder"
-                class="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center"
-              >
-                <div class="flex h-14 w-14 items-center justify-center rounded-full border-2 border-chronica-yellow/70 bg-chronica-yellow/15 text-chronica-yellow">
-                  <svg class="h-7 w-7 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M8 5.14v14l11-7-11-7z" />
-                  </svg>
-                </div>
-                <p class="font-pixel text-base font-bold text-[#FFF9EF]">
-                  Video pratinjau gameplay akan segera hadir
-                </p>
-                <p class="max-w-xs text-xs text-[#FBEAD6]/70">
-                  Cuplikan keseruan berburu peti soal di Peta Eksplorasi 2D dan adu pengecoh di kelas.
-                </p>
-              </div>
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/TH_EmLCr-AY?rel=0"
+                title="Video Pratinjau Gameplay CHRONICA"
+                class="h-full w-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allowfullscreen
+                loading="lazy"
+              ></iframe>
             </div>
           </div>
         </div>
@@ -419,14 +412,15 @@
         </div>
 
         <!-- 2 Bingkai Screenshot Asli Gameplay -->
-        <div class="grid gap-5 sm:grid-cols-2 lg:col-span-6">
+        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 lg:col-span-6">
           <figure class="flex flex-col overflow-hidden rounded-chronica-xl border-[3px] border-chronica-navy bg-chronica-white p-3 shadow-retro-md">
-            <div class="relative aspect-[4/3] w-full overflow-hidden rounded-chronica-md border-2 border-chronica-navy/30 bg-chronica-surfaceMuted">
+            <div class="relative aspect-video w-full overflow-hidden rounded-chronica-md border-2 border-chronica-navy/30 bg-chronica-surfaceMuted">
               <img
-                src="/assets/media/screenshot-tipu.png"
+                src="/assets/preview/preview-deception.png"
                 alt="Tangkapan layar gameplay Mode Tipu-Tipu CHRONICA"
                 data-fallback-img="true"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-contain"
+                loading="lazy"
               >
               <div
                 data-fallback-box="true"
@@ -445,13 +439,14 @@
             </figcaption>
           </figure>
 
-          <figure class="flex flex-col overflow-hidden rounded-chronica-xl border-[3px] border-chronica-navy bg-chronica-white p-3 shadow-retro-md sm:mt-8">
-            <div class="relative aspect-[4/3] w-full overflow-hidden rounded-chronica-md border-2 border-chronica-navy/30 bg-chronica-surfaceMuted">
+          <figure class="flex flex-col overflow-hidden rounded-chronica-xl border-[3px] border-chronica-navy bg-chronica-white p-3 shadow-retro-md">
+            <div class="relative aspect-video w-full overflow-hidden rounded-chronica-md border-2 border-chronica-navy/30 bg-chronica-surfaceMuted">
               <img
-                src="/assets/media/screenshot-eksplorasi.png"
+                src="/assets/preview/preview-explore.png"
                 alt="Tangkapan layar gameplay Mode Eksplorasi 2D CHRONICA"
                 data-fallback-img="true"
-                class="h-full w-full object-cover"
+                class="h-full w-full object-contain"
+                loading="lazy"
               >
               <div
                 data-fallback-box="true"
@@ -565,54 +560,6 @@
     </div>
   </footer>
 
-  <script>
-    // Konfigurasi URL YouTube untuk pratinjau gameplay di Landing Page (tempel link youtube.com/watch?v=... atau youtu.be/...)
-    const PREVIEW_YOUTUBE_URL = "";
-
-    function extractYoutubeVideoId(url) {
-      const raw = String(url || "").trim();
-      if (!raw) return "";
-      if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-      try {
-        const parsed = new URL(raw);
-        if (parsed.hostname.includes("youtu.be")) {
-          const seg = parsed.pathname.split("/").filter(Boolean)[0] || "";
-          return /^[A-Za-z0-9_-]{11}$/.test(seg) ? seg : "";
-        }
-        const vParam = parsed.searchParams.get("v");
-        if (vParam && /^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
-        const parts = parsed.pathname.split("/").filter(Boolean);
-        const embedIdx = parts.findIndex((p) => p === "embed" || p === "shorts");
-        if (embedIdx !== -1 && parts[embedIdx + 1] && /^[A-Za-z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
-          return parts[embedIdx + 1];
-        }
-      } catch {
-        return "";
-      }
-      return "";
-    }
-
-    (function renderGameplayVideoSlot() {
-      const videoId = extractYoutubeVideoId(PREVIEW_YOUTUBE_URL);
-      if (!videoId) return;
-      const slot = document.getElementById("gameplay-video-slot");
-      if (!slot) return;
-      while (slot.firstChild) slot.removeChild(slot.firstChild);
-      const iframe = document.createElement("iframe");
-      iframe.src =
-        "https://www.youtube-nocookie.com/embed/" +
-        encodeURIComponent(videoId) +
-        "?autoplay=1&mute=1&loop=1&playlist=" +
-        encodeURIComponent(videoId) +
-        "&controls=1&rel=0&playsinline=1";
-      iframe.title = "Video Pratinjau Gameplay CHRONICA";
-      iframe.className = "h-full w-full border-0";
-      iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
-      iframe.setAttribute("allowfullscreen", "true");
-      iframe.setAttribute("loading", "lazy");
-      slot.appendChild(iframe);
-    })();
-  </script>
   <script type="module" src="/js/landing.js"></script>
 </body>
 </html>
