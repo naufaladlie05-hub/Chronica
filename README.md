@@ -1,80 +1,105 @@
-# CHRONICA — Tipu atau Tertipu!
+# CHRONICA — Aplikasi Kuis Pembelajaran Multiplayer Lintas Perangkat
 
-Media pembelajaran interaktif berbasis web dan mobile Android dengan dua mode permainan: **Tipu-Tipu (*Deception Trivia Multiplayer*)** dan **Eksplorasi 2D (*WebGL Treasure Exploration*)**. Siswa dapat bergabung melalui web browser atau aplikasi Android (`mobile_app/`) lewat PIN 4 huruf atau QR Code, menebak fakta vs. jawaban pengecoh, menjelajahi peta 2D interaktif, menerima **Evaluasi Belajar AI**, serta membantu guru memantau miskonsepsi materi melalui analitik dashboard & laporan Excel.
+- **Aplikasi Web:** https://chronica-production.up.railway.app
+- **Aplikasi Android (APK):** https://github.com/naufaladlie05-hub/Chronica/releases/latest/download/chronica-app.apk
 
-## Tech Stack
-- **Web Frontend:** Semantic HTML5, Tailwind CSS v3 (`public/css/input.css` -> `public/css/output.css`), Vanilla JavaScript ES6+ Modular (`type="module"`), Canvas Pixel Palette Swap (`public/assets/sprites/Redspin.png`), serta build **Mode Eksplorasi WebGL** (`public/explore-webgl/`).
-- **Mobile App (Android):** Flutter (`mobile_app/`) dengan Provider, Socket.IO Client, QR Scanner (`mobile_scanner`), InAppWebView lokal untuk Mode Eksplorasi (`mobile_app/assets/unity_webgl/`), dan modal Evaluasi AI.
-- **Backend (Monolith 1 Server):** Node.js (>= 20), Express v5, Socket.IO v4, Zod, Multer, QRCode, ExcelJS, Bcrypt, JWT HttpOnly Cookie, Rate Limit, serta Google GenAI SDK (`@google/genai`) untuk evaluasi AI.
-- **Database:** PostgreSQL (Neon) + Prisma ORM (`prisma/schema.prisma`).
+## Latar Belakang dan Tujuan
 
-## Persiapan & Pengembangan Lokal
+Di banyak kelas, kuis digital masih bertumpu pada pola pilihan ganda cepat-tepat. Format seperti ini memang praktis, tetapi siswa kerap hanya menebak opsi yang terasa familier tanpa benar-benar menguji pemahamannya terhadap materi. Di sisi lain, guru tidak selalu punya gambaran yang jelas tentang bagian materi mana yang paling sering disalahpahami oleh kelas.
 
-1. **Instal dependensi & bangun aset:**
+CHRONICA dikembangkan untuk menghadirkan pengalaman evaluasi kelas yang lebih aktif dalam satu platform lintas perangkat (web dan Android). Alih-alih terpaku pada satu format kuis saja, CHRONICA menyediakan dua pendekatan permainan:
+
+- Mengajak siswa berpikir lebih teliti melalui **Mode Tipu-Tipu**, di mana peserta perlu memahami konteks pertanyaan agar bisa menyusun jawaban pengecoh yang masuk akal sekaligus membedakan jawaban asli dari jawaban keliru milik temannya.
+- Menyediakan variasi latihan pilihan ganda yang lebih interaktif melalui **Mode Eksplorasi 2D**, sehingga siswa dapat belajar sambil menjelajahi peta dan guru tetap bisa memantau perkembangan kelas secara langsung.
+
+Secara praktis, proyek ini bertujuan memudahkan guru menyiapkan materi soal, membuka sesi kelas secara cepat tanpa proses instalasi rumit di perangkat siswa, serta memperoleh rekap hasil belajar yang siap ditinjau dan diekspor setelah sesi berakhir.
+
+## Mode Permainan dan Peran Pengguna
+
+### Mode Permainan
+
+1. **Mode Tipu-Tipu (*Deception Trivia*)**  
+   Guru menampilkan pertanyaan di layar kelas, lalu setiap siswa mengetikkan jawaban pengecoh dari perangkat masing-masing. Setelah itu, seluruh peserta memilih satu jawaban yang mereka yakini benar dari kumpulan opsi yang tampil. Saat hasil dibuka, guru dan siswa dapat langsung melihat jawaban asli, pengecoh yang paling banyak dipilih, dan pembahasan materinya sebagai bahan diskusi kelas.
+
+2. **Mode Eksplorasi 2D**  
+   Siswa menggerakkan karakter di peta 2D untuk mencari peti berisi soal pilihan ganda dan mengumpulkan poin. Selama sesi berlangsung, layar host guru menampilkan peta permainan secara langsung sehingga guru dapat memantau aktivitas dan perolehan skor siswa. Di aplikasi Android, mode ini juga dapat dimainkan secara mandiri (*solo*) untuk latihan di luar jam kelas.
+
+### Peran Pengguna
+
+- **Guru (Web Desktop)**  
+  Guru mengelola seluruh persiapan dan jalannya kelas dari browser:
+  - Menyusun paket soal menggunakan template bawaan, mengimpor soal dari file Excel maupun CSV, mengedit dan menduplikasi paket, atau memanfaatkan bantuan opsional Gemini API untuk membuat draf soal berdasarkan topik materi.
+  - Membuka lobby kelas dengan kode PIN dan QR Code agar siswa dapat bergabung dengan cepat.
+  - Memandu jalannya permainan di layar proyektor dan meninjau hasil sesi kelas melalui dashboard analitik, termasuk mengekspor rekap laporan ke format Excel.
+
+- **Siswa (Web Browser & Aplikasi Android)**  
+  Siswa dapat mengikuti sesi kelas lewat browser ponsel maupun aplikasi Android:
+  - Bergabung ke lobby menggunakan kode PIN atau pemindai QR Code, baik sebagai tamu tanpa pendaftaran maupun memakai akun siswa.
+  - Mengatur tampilan warna karakter sesuai keinginan sebelum permainan dimulai.
+  - Dengan akun siswa di aplikasi Android, pengguna dapat menyimpan riwayat sesi, mengumpulkan lencana pencapaian, berlatih mandiri menggunakan paket tersedia maupun catatan belajar (bila integrasi Gemini API aktif), serta membaca ringkasan evaluasi belajar seusai sesi.
+
+## Gambaran Umum Arsitektur
+
+Seluruh komponen CHRONICA berada dalam satu repositori terpadu yang terhubung ke satu server dan satu basis data:
+
+- **Antarmuka Web (`public/`):** Dibangun dengan HTML, Tailwind CSS v3, dan JavaScript modular untuk dashboard guru, layar host proyektor, klien siswa di browser, serta tampilan peta WebGL pada Mode Eksplorasi 2D.
+- **Aplikasi Android (`mobile_app/`):** Dikembangkan menggunakan Flutter sebagai klien mobile siswa yang mendukung pemindaian QR Code, permainan Mode Tipu-Tipu, Mode Eksplorasi 2D berbasis WebGL lokal di dalam aplikasi, profil siswa, dan latihan mandiri.
+- **Backend Server (`src/`):** Server monolitik berbasis Node.js dengan Express 5 dan Socket.IO 4 yang menangani autentikasi, REST API manajemen kuis dan analitik, sinkronisasi status permainan secara real-time, pemrosesan impor/ekspor Excel, serta penghubung opsional ke Google Gemini API.
+- **Basis Data (`prisma/`):** Menggunakan PostgreSQL (Neon) melalui Prisma ORM untuk menyimpan data akun guru dan siswa, paket beserta butir soal, dan catatan hasil sesi permainan.
+
+## Panduan Instalasi dan Deployment
+
+### Prasyarat
+
+- Node.js versi 20 ke atas
+- Database PostgreSQL (lokal atau Neon)
+- Flutter SDK (opsional, jika ingin membangun ulang aplikasi Android)
+
+### Menjalankan di Lingkungan Lokal
+
+1. Instal dependensi dan bangun aset awal:
    ```bash
    npm install
    npm run build
    ```
-2. **Konfigurasi environment:**
-   Salin `.env.example` menjadi `.env` lalu isi `DATABASE_URL`, `JWT_SECRET` (minimal 32 karakter), dan `BASE_URL` (misal `http://localhost:3000`). Opsional: isi `GEMINI_API_KEY` dan `GEMINI_MODEL` untuk mengaktifkan fitur Evaluasi AI.
-3. **Sinkronisasi skema database & isi template soal bawaan:**
+2. Salin `.env.example` menjadi `.env`, lalu isi konfigurasi berikut:
+   - `PORT` (default `3000`)
+   - `NODE_ENV` (`development` atau `production`)
+   - `DATABASE_URL` (connection string PostgreSQL / Neon)
+   - `JWT_SECRET` (string acak minimal 32 karakter)
+   - `BASE_URL` (misalnya `http://localhost:3000`, tanpa garis miring di akhir)
+   - `GEMINI_API_KEY` dan `GEMINI_MODEL` *(opsional, untuk mengaktifkan fitur bantuan penyusunan soal dan ringkasan evaluasi belajar)*
+3. Sinkronkan skema database, isi data awal, lalu jalankan server:
    ```bash
    npm run db:push
    npm run db:seed
-   ```
-4. **Jalankan server pengembangan:**
-   ```bash
    npm run dev
    ```
-   Buka `http://localhost:3000` di browser desktop. Cek kesehatan server di `http://localhost:3000/api/health`.
-5. **Jalankan unit test Game Engine (Deception & Eksplorasi):**
+   Aplikasi web dapat diakses melalui `http://localhost:3000`.
+4. Untuk menjalankan pengujian unit logika permainan:
    ```bash
    npm run test:game
    npm run test:explore
    ```
-6. **Build aplikasi Android (opsional):**
+5. Untuk membangun aplikasi Android secara lokal:
    ```bash
    cd mobile_app
    flutter pub get
-   flutter build apk --release
+   flutter build apk --release --dart-define=SERVER_URL=https://chronica-production.up.railway.app
    ```
 
-## Panduan Demo Pameran via Cloudflare Quick Tunnel
+### Deployment Produksi (Railway + Neon)
 
-Agar pengunjung dapat memindai QR Code dari HP mereka menggunakan internet seluler menuju laptop lokal:
+1. Siapkan database PostgreSQL aktif di **Neon**, lalu jalankan `npm run db:push` dan `npm run db:seed` menggunakan `DATABASE_URL` produksi.
+2. Hubungkan repositori GitHub ke layanan Web Service di **Railway** dengan konfigurasi:
+   - **Build Command:** `npm install && npm run build`
+   - **Start Command:** `npm start`
+3. Tambahkan environment variables di dashboard Railway sesuai `.env.example`: `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, `BASE_URL` (alamat publik Railway tanpa garis miring di akhir), serta opsional `GEMINI_API_KEY` dan `GEMINI_MODEL`.
 
-1. Pastikan `.env` memiliki `PORT=3000` dan jalankan server dengan `npm start`.
-2. Di terminal lain, jalankan:
-   ```bash
-   cloudflared tunnel --url http://localhost:3000
-   ```
-3. Salin URL HTTPS acak yang muncul (misal `https://xxxx-yyyy.trycloudflare.com`), perbarui `BASE_URL` di `.env` jika perlu agar QR Code memakai domain publik tersebut, lalu restart server `npm start`.
-4. Buka laptop di layar proyektor menggunakan URL tunnel atau `http://localhost:3000`, login ke Dashboard, lalu mulai Lobby.
+## Tim Pengembang
 
-## Panduan Deploy Produksi (Railway + Neon PostgreSQL)
-
-1. Siapkan database PostgreSQL aktif di **Neon** dan pastikan sudah di-push & seed (`npm run db:push` & `npm run db:seed`).
-2. Hubungkan repositori ke **Railway** sebagai Web Service (Build Command: `npm install && npm run build`, Start Command: `npm start`).
-3. Isi Environment Variables di dashboard Railway:
-   - `NODE_ENV=production`
-   - `DATABASE_URL` (connection string Neon `?sslmode=require`)
-   - `JWT_SECRET` (string acak >= 32 karakter)
-   - `BASE_URL` (URL publik Railway, misalnya `https://chronica-production.up.railway.app`, tanpa trailing slash)
-   - `GEMINI_API_KEY` *(opsional — kunci API untuk fitur Evaluasi AI)*
-   - `GEMINI_MODEL` *(opsional — nama model Gemini, default sesuai `.env.example`)*
-4. Railway akan menjalankan `npm install && npm run build` lalu menyalakan aplikasi dengan `npm start`, serta memantau `/api/health`.
-
-## Peta Kode Inti
-
-| Komponen | Lokasi File | Fungsi Utama |
-| :--- | :--- | :--- |
-| **Server Monolitik** | `src/server.js` | Express + Socket.IO + static files + `/api/health` + `trust proxy` |
-| **Skema Database** | `prisma/schema.prisma` | Model `Teacher`, `Student`, `Quiz`, `Question`, `GameSession`, `SessionPlayer`, `RoundLog`, `DecoySubmission`, `VoteRecord`, `ExploreSession`, `BannedWord` |
-| **Mode Tipu-Tipu & Filter** | `src/game/gameEngine.js`, `src/game/decoySelector.js`, `src/game/profanityFilter.js` | Normalisasi teks, fair decoy rotation, filter kata terlarang (`BannedWord`), skor, award, & reveal 3 tahap (`CHOICE -> VOTERS -> VERDICT`) |
-| **Mode Eksplorasi 2D** | `src/game/exploreEngine.js`, `src/game/exploreSocketHandler.js`, `public/explore-webgl/` | State machine peti & pergerakan multiplayer/solo, sinkronisasi real-time, serta host spectator WebGL |
-| **Socket Real-time** | `src/game/socketHandler.js` & `src/game/roomManager.js` | Manajemen room, batas kapasitas pemain, idle cleanup 30 menit, reconnect token, & penyimpanan sesi |
-| **Evaluasi AI** | `src/services/aiService.js` & `src/controllers/aiController.js` | Evaluasi belajar personal otomatis berbasis riwayat jawaban & miskonsepsi |
-| **Analitik & Excel** | `src/controllers/analyticsController.js` & `src/utils/excelHelper.js` | Rekap siswa, identifikasi miskonsepsi, parsing upload Excel/CSV, & export laporan 2-sheet berdesain (`exceljs`) |
-| **Dual-Color Sprite** | `public/js/shared/avatarRenderer.js` | Palette swap `#AC3232` (Primer), `#F3F1D8` (Sekunder), `#BFBEAA` (Shading) pada spritesheet 8-frame `Redspin.png` |
-| **UI Host & Client Web** | `public/js/host/hostUI.js`, `public/js/host/hostExplore.js`, `public/js/client/playUI.js` | Render DOM aman anti-XSS (`textContent`, 0 `innerHTML`), podium Fibbage bottom-to-top, auto-flip awards |
-| **Aplikasi Android** | `mobile_app/lib/` & `mobile_app/assets/unity_webgl/` | Klien Flutter Android untuk Mode Tipu-Tipu, Mode Eksplorasi WebGL offline/online, QR Join, & Evaluasi AI |
+| Nama | Peran |
+| :--- | :--- |
+| Naufal Adlie Fachrizal | Lead Developer & Game Designer |
+| Hamzah Daffa Muttaqin | Research |
+| Anandita Hamdan | Character Artist & UI Designer |
