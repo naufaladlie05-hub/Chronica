@@ -34,6 +34,7 @@ import {
   startExploreRoomSweeper,
   stopExploreRoomSweeper,
 } from "./game/exploreEngine.js";
+import { refreshBannedWordsCache } from "./game/profanityFilter.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,6 +205,7 @@ app.use((err, req, res, next) => {
 setExternalPinChecker(hasExploreRoom);
 startRoomSweeper();
 startExploreRoomSweeper();
+refreshBannedWordsCache().catch(() => {});
 
 // Mendaftarkan seluruh listener Socket.IO Mode Tipu-Tipu (Fase 1) & Mode Eksplorasi 2D (Fase 2)
 registerSocketHandlers(io, {

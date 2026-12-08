@@ -19,8 +19,7 @@
     "db:seed": "node prisma/seed.js",
     "db:studio": "prisma studio",
     "test:game": "node --test tests/gameEngine.test.js",
-    "test:explore": "node --test tests/exploreEngine.test.js",
-    "sync:unity": "node scripts/syncUnityAssets.js"
+    "test:explore": "node --test tests/exploreEngine.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

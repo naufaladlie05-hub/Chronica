@@ -30,6 +30,7 @@ import {
   getRoom,
   touchRoom,
 } from "./roomManager.js";
+import { refreshBannedWordsCache } from "./profanityFilter.js";
 
 // Durasi baku tiap sub-tahap sekuens reveal otomatis penuh antisipasi (dalam ms)
 export const DEFAULT_REVEAL_TIMINGS = {
@@ -313,6 +314,7 @@ function createTimerExpireHandler(io, hooks) {
       onTimerExpire: handleTimerExpire,
     });
     if (!transition.ok) return;
+    touchRoom(room);
 
     if (wasVoting) {
       enterAutoRevealFromVoting(io, room, hooks);
@@ -505,6 +507,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!skipped.ok) {
         return replyAck(ack, skipped);
       }
+      touchRoom(room);
 
       await emitPhaseTransition(io, room, skipped, hooks);
       return replyAck(ack, { ok: true, phase: skipped.phase });
@@ -559,6 +562,7 @@ export function registerSocketHandlers(io, hooks = {}) {
       if (!nextTx.ok) {
         return replyAck(ack, nextTx);
       }
+      touchRoom(room);
 
       await emitPhaseTransition(io, room, nextTx, hooks);
       return replyAck(ack, { ok: true, phase: nextTx.phase });
@@ -594,7 +598,7 @@ export function registerSocketHandlers(io, hooks = {}) {
     });
 
     // 6. CLIENT -> SERVER: Siswa bergabung ke Lobby via PIN + Nama + Warna Primer|Sekunder
-    socket.on("client:join_room", (payload = {}, ack) => {
+    socket.on("client:join_room", async (payload = {}, ack) => {
       const pin = String(payload?.pin || "").trim().toUpperCase();
       const room = getRoom(pin);
       const colorInput =
@@ -606,6 +610,7 @@ export function registerSocketHandlers(io, hooks = {}) {
             }
           : undefined);
 
+      await refreshBannedWordsCache();
       const studentPayload = verifyStudentToken(payload?.studentToken);
       const result = joinPlayer(room, {
         socketId: socket.id,
@@ -722,7 +727,7 @@ export function registerSocketHandlers(io, hooks = {}) {
     });
 
     // 9. CLIENT -> SERVER: Mengirim ketikan jawaban palsu (pengecoh)
-    socket.on("client:submit_decoy", (payload = {}, ack) => {
+    socket.on("client:submit_decoy", async (payload = {}, ack) => {
       const room = getRoom(payload?.pin || socket.data.pin);
       const playerId = socket.data.playerId;
       if (!room || !playerId) {
@@ -733,6 +738,7 @@ export function registerSocketHandlers(io, hooks = {}) {
         });
       }
 
+      await refreshBannedWordsCache();
       const result = submitDecoy(room, playerId, payload?.text);
       if (!result.ok) {
         return replyAck(ack, result);

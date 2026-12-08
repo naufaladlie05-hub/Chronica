@@ -188,3 +188,10 @@ model AiEvaluation {
   hiddenByStudent Boolean       @default(false)
   createdAt       DateTime      @default(now())
 }
+
+// Daftar kata terlarang untuk filter otomatis (dikelola developer via Neon Console / Prisma Studio)
+model BannedWord {
+  id        Int      @id @default(autoincrement())
+  word      String   @unique
+  createdAt DateTime @default(now())
+}

@@ -25,6 +25,7 @@ import {
   touchExploreRoom,
   updatePlayerMovement,
 } from "./exploreEngine.js";
+import { refreshBannedWordsCache } from "./profanityFilter.js";
 
 const MOVE_THROTTLE_MS = 65; // <= ~15 Hz
 const WORLD_TICK_MS = 80;
@@ -277,6 +278,7 @@ function startBotSimulationLoop(io, room) {
     }
 
     if (progressChanged) {
+      touchExploreRoom(room);
       emitProgressToHost(io, room);
     }
   }, BOT_TICK_MS);
@@ -439,7 +441,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
     });
 
     // 2. CLIENT -> SERVER: Siswa bergabung ke lobby Eksplorasi (Multiplayer atau Solo)
-    socket.on("explore:join", (payload = {}, ack) => {
+    socket.on("explore:join", async (payload = {}, ack) => {
       const pin = String(payload?.pin || "").trim().toUpperCase();
       const room = getExploreRoom(pin);
       const studentPayload = verifyStudentToken(payload?.studentToken);
@@ -453,6 +455,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
             }
           : undefined);
 
+      await refreshBannedWordsCache();
       const result = joinExplorePlayer(room, {
         socketId: socket.id,
         nickname: payload?.nickname,
@@ -471,6 +474,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
       socket.data.explorePlayerId = result.player.playerId;
       socket.data.lastExploreMoveAt = 0;
 
+      touchExploreRoom(room);
       emitProgressToHost(io, room);
 
       return replyAck(ack, {
@@ -549,6 +553,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
         }
       }
 
+      touchExploreRoom(room);
       emitProgressToHost(io, room);
       return replyAck(ack, {
         ok: true,
@@ -600,6 +605,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
       };
 
       io.to(room.pin).emit("explore:start", startPayload);
+      touchExploreRoom(room);
       emitProgressToHost(io, room);
 
       return replyAck(ack, { ok: true, data: startPayload });
@@ -678,6 +684,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
         return replyAck(ack, res);
       }
 
+      touchExploreRoom(room);
       emitProgressToHost(io, room);
       emitChestUpdateToHost(io, room, {
         chestId: res.chestId,
@@ -709,6 +716,7 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
         });
       }
 
+      touchExploreRoom(room);
       const endRes = await finishAndEmitExploreSession(io, room, hooks);
       return replyAck(ack, {
         ok: true,
@@ -739,7 +747,8 @@ export function registerExploreSocketHandlers(io, hooks = {}) {
 
       const dc = disconnectExplorePlayer(room, socket.id);
       if (dc) {
-        emitProgressToHost(io, room);
+        touchExploreRoom(room);
+      emitProgressToHost(io, room);
       }
     });
   });

@@ -20,6 +20,7 @@ import {
   ANCHOR_COORDS,
   BASE_CORRECT_POINTS,
   CHEST_STATES,
+  EXPLORE_IDLE_TTL_MS,
   EXPLORE_PHASES,
   MAX_EXPLORE_QUESTIONS,
   MAX_PLAYERS_PER_ROOM,
@@ -36,16 +37,23 @@ import {
   createExploreRoom,
   endExploreSession,
   getExplorePlayersProgress,
+  getExploreRoom,
   isPointInPondWater,
   joinExplorePlayer,
   openChest,
   startExploreGame,
+  sweepStaleExploreRooms,
 } from "../src/game/exploreEngine.js";
 import {
   PIN_ALPHABET,
   clearAllRooms,
   createRoom,
 } from "../src/game/roomManager.js";
+import {
+  PROFANITY_ERROR_MESSAGE,
+  resetProfanityFilterCache,
+  setBannedWordsCacheForTest,
+} from "../src/game/profanityFilter.js";
 
 function createSeededRng(seed = 123) {
   let state = seed >>> 0;
@@ -75,6 +83,7 @@ describe("Suite Exploration: exploreEngine.js", () => {
   afterEach(() => {
     clearAllExploreRooms();
     clearAllRooms();
+    resetProfanityFilterCache();
   });
 
   it("mengacak peti Fixed-but-Random dari 35 titik anchor dan menolak > 25 soal", () => {
@@ -468,6 +477,49 @@ describe("Suite Exploration: exploreEngine.js", () => {
         `Anchor #${pt.index} (${pt.x},${pt.y}) berada di kotak Danau Senja`
       );
     }
+  });
+
+  it("membersihkan room Eksplorasi idle > 30 menit dan menolak nickname kata kasar saat join", () => {
+    assert.equal(EXPLORE_IDLE_TTL_MS, 30 * 60 * 1000);
+
+    const baseTime = 2_000_000_000;
+    const quiz = {
+      id: "q_exp_ttl",
+      title: "Uji Idle & Filter Eksplorasi",
+      questions: makeExploreQuestions(2),
+    };
+
+    const activeRoom = createExploreRoom({ hostSocketId: "h_act", teacherId: "t1", quiz });
+    activeRoom.lastActivityAt = baseTime + 10 * 60 * 1000;
+
+    const idleLobby = createExploreRoom({ hostSocketId: "h_lob", teacherId: "t2", quiz });
+    idleLobby.lastActivityAt = baseTime;
+
+    const idlePlaying = createExploreRoom({ hostSocketId: "h_ply", teacherId: "t3", quiz });
+    idlePlaying.phase = EXPLORE_PHASES.PLAYING;
+    idlePlaying.startedAt = new Date(baseTime);
+    idlePlaying.lastActivityAt = baseTime;
+
+    const removed = sweepStaleExploreRooms(baseTime + 31 * 60 * 1000);
+    assert.equal(removed, 2);
+    assert.equal(getExploreRoom(activeRoom.pin), activeRoom);
+    assert.equal(getExploreRoom(idleLobby.pin), null);
+    assert.equal(getExploreRoom(idlePlaying.pin), null);
+
+    setBannedWordsCacheForTest(["anjing", "goblok", "tolol"]);
+    const badJoin = joinExplorePlayer(activeRoom, {
+      socketId: "s_prof",
+      nickname: "pro_g.o.b.l.o.k!",
+    });
+    assert.equal(badJoin.ok, false);
+    assert.equal(badJoin.code, "PROFANITY_DETECTED");
+    assert.equal(badJoin.message, PROFANITY_ERROR_MESSAGE);
+
+    const okJoin = joinExplorePlayer(activeRoom, {
+      socketId: "s_ok",
+      nickname: "AnalisisHebat",
+    });
+    assert.equal(okJoin.ok, true);
   });
 });
 

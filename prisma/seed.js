@@ -377,9 +377,39 @@ async function seedTemplateQuizzes() {
   }
 }
 
+// Contoh kata dasar terlarang untuk inisialisasi tabel BannedWord (dikelola developer di Neon Console)
+const INITIAL_BANNED_WORDS = [
+  "anjing",
+  "asu",
+  "bacot",
+  "bajingan",
+  "bangsat",
+  "bego",
+  "brengsek",
+  "goblok",
+  "jancok",
+  "kampret",
+  "kontol",
+  "memek",
+  "ngentot",
+  "tolol",
+];
+
+// Mengisi daftar kata dasar terlarang secara idempoten (aman dijalankan berulang)
+async function seedBannedWords() {
+  const result = await prisma.bannedWord.createMany({
+    data: INITIAL_BANNED_WORDS.map((word) => ({ word })),
+    skipDuplicates: true,
+  });
+  console.log(
+    `[Seed] BannedWord selesai (${result.count} kata baru ditambahkan, duplikat dilewati).`
+  );
+}
+
 async function main() {
   console.log("[Seed] Memulai pengisian data template CHRONICA...");
   await seedTemplateQuizzes();
+  await seedBannedWords();
   console.log("[Seed] Selesai.");
 }
 

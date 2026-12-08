@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { fisherYatesShuffle } from "./decoySelector.js";
 import {
+  PROFANITY_ERROR_MESSAGE,
+  containsProfanitySync,
+} from "./profanityFilter.js";
+import {
   DEFAULT_COLOR_PALETTE_ID,
   PIN_ALPHABET,
   getRoom,
@@ -30,9 +34,9 @@ export const MAX_EXPLORE_DURATION_SEC = 3600;
 export const WORLD_WIDTH = 2400;
 export const WORLD_HEIGHT = 1440;
 
-const EXPLORE_IDLE_TTL_MS = 45 * 60 * 1000;
-const EXPLORE_MAX_AGE_TTL_MS = 2 * 60 * 60 * 1000;
-const EXPLORE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+export const EXPLORE_IDLE_TTL_MS = 30 * 60 * 1000;
+export const EXPLORE_MAX_AGE_TTL_MS = 2 * 60 * 60 * 1000;
+export const EXPLORE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 // Batas area kolam air Danau Senja (koordinat pixel server top-down 2400x1440) beserta jembatan kayu penyeberangan
 export const POND_BOUNDS = {
@@ -316,9 +320,7 @@ export function sweepStaleExploreRooms(now = Date.now()) {
   for (const [pin, room] of exploreRooms.entries()) {
     const refMs = room.lastActivityAt || (room.startedAt ? room.startedAt.getTime() : now);
     const createdMs = room.startedAt ? room.startedAt.getTime() : refMs;
-    const isIdleState =
-      room.phase === EXPLORE_PHASES.LOBBY || room.phase === EXPLORE_PHASES.ENDED;
-    const expiredIdle = isIdleState && now - refMs > EXPLORE_IDLE_TTL_MS;
+    const expiredIdle = now - refMs > EXPLORE_IDLE_TTL_MS;
     const expiredMaxAge = now - createdMs > EXPLORE_MAX_AGE_TTL_MS;
     if (expiredIdle || expiredMaxAge) {
       deleteExploreRoom(pin);
@@ -409,6 +411,14 @@ export function joinExplorePlayer(
       ok: false,
       code: "INVALID_NICKNAME",
       message: "Nama panggilan wajib diisi (maksimal 24 karakter).",
+    };
+  }
+
+  if (containsProfanitySync(cleanName)) {
+    return {
+      ok: false,
+      code: "PROFANITY_DETECTED",
+      message: PROFANITY_ERROR_MESSAGE,
     };
   }
 

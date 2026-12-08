@@ -23,8 +23,33 @@ export function matchesRealAnswer(inputText, correctAnswer) {
   return normalizedInput.length > 0 && normalizedInput === normalizedReal;
 }
 
-// Menggabungkan decoy identik, memilih maksimal 5 decoy (Top-3 + 2 Random), lalu mengacak bersama jawaban asli
-export function buildDisplayOptions(decoyEntries, correctAnswer, rng = Math.random) {
+// Mengambil nilai shownCount pemain dari Map<playerId, playerObj|number> atau plain object
+function resolvePlayerShownCount(playerShownCounts, playerId) {
+  if (!playerShownCounts || !playerId) return 0;
+
+  let entry;
+  if (playerShownCounts instanceof Map) {
+    entry = playerShownCounts.get(playerId);
+  } else if (typeof playerShownCounts === "object") {
+    entry = playerShownCounts[playerId];
+  }
+
+  if (typeof entry === "number" && Number.isFinite(entry)) {
+    return entry;
+  }
+  if (entry && typeof entry.shownCount === "number" && Number.isFinite(entry.shownCount)) {
+    return entry.shownCount;
+  }
+  return 0;
+}
+
+// Menggabungkan decoy identik, memilih maksimal 5 decoy (3 Populer + 2 Fair Random), lalu mengacak bersama jawaban asli
+export function buildDisplayOptions(
+  decoyEntries,
+  correctAnswer,
+  rng = Math.random,
+  playerShownCounts = null
+) {
   // 1. Gabungkan jawaban palsu yang identik setelah normalisasi
   const groupMap = new Map();
   for (const entry of decoyEntries) {
@@ -53,16 +78,34 @@ export function buildDisplayOptions(decoyEntries, correctAnswer, rng = Math.rand
   if (groups.length <= 5) {
     selectedDecoys = groups;
   } else {
-    // 2. Acak dulu sebelum sort agar tie-breaking pada frekuensi sama tetap adil
-    const shuffled = fisherYatesShuffle(groups, rng);
-    shuffled.sort((a, b) => b.count - a.count);
+    // 1) Hitung minShownCount tiap grup (nilai shownCount terkecil dari seluruh authorIds di grup tersebut)
+    const groupsWithFairness = groups.map((group) => {
+      let minShownCount = Infinity;
+      for (const authorId of group.authorIds) {
+        const count = resolvePlayerShownCount(playerShownCounts, authorId);
+        if (count < minShownCount) {
+          minShownCount = count;
+        }
+      }
+      return {
+        ...group,
+        minShownCount: Number.isFinite(minShownCount) ? minShownCount : 0,
+      };
+    });
 
-    // Ambil 3 kelompok terpopuler + 2 kelompok acak murni dari sisanya
+    // 2) Slot 1-3 (Top-3 Populer): acak Fisher-Yates dulu, urutkan count terbesar, tie-breaker minShownCount terendah
+    const shuffled = fisherYatesShuffle(groupsWithFairness, rng);
+    shuffled.sort(
+      (a, b) => b.count - a.count || a.minShownCount - b.minShownCount
+    );
     const top3 = shuffled.slice(0, 3);
-    const remaining = fisherYatesShuffle(shuffled.slice(3), rng);
-    const random2 = remaining.slice(0, 2);
 
-    selectedDecoys = [...top3, ...random2];
+    // 3) Slot 4-5 (2 Fair Random): acak ulang sisanya dengan Fisher-Yates, lalu prioritaskan minShownCount terendah
+    const remaining = fisherYatesShuffle(shuffled.slice(3), rng);
+    remaining.sort((a, b) => a.minShownCount - b.minShownCount);
+    const fair2 = remaining.slice(0, 2);
+
+    selectedDecoys = [...top3, ...fair2];
   }
 
   // 3. Gabungkan maksimal 5 decoy dengan 1 jawaban asli lalu acak posisi A-F

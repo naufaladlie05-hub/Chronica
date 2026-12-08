@@ -5,6 +5,10 @@ import {
   sanitizeOptionsForClient,
 } from "./decoySelector.js";
 import {
+  PROFANITY_ERROR_MESSAGE,
+  containsProfanitySync,
+} from "./profanityFilter.js";
+import {
   DEFAULT_COLOR_PALETTE_ID,
   MAX_PLAYERS_PER_ROOM,
   createEmptyRoundState,
@@ -147,6 +151,14 @@ export function joinPlayer(room, { socketId, nickname, colorPaletteId, studentId
       ok: false,
       code: "INVALID_NICKNAME",
       message: `Nama panggilan wajib diisi (maksimal ${MAX_NICKNAME_LENGTH} karakter).`,
+    };
+  }
+
+  if (containsProfanitySync(cleanName)) {
+    return {
+      ok: false,
+      code: "PROFANITY_DETECTED",
+      message: PROFANITY_ERROR_MESSAGE,
     };
   }
 
@@ -373,6 +385,14 @@ export function submitDecoy(room, playerId, rawText) {
       ok: false,
       code: "INVALID_LENGTH",
       message: `Jawaban palsu harus 1 sampai ${MAX_DECOY_LENGTH} karakter.`,
+    };
+  }
+
+  if (containsProfanitySync(cleanedText)) {
+    return {
+      ok: false,
+      code: "PROFANITY_DETECTED",
+      message: PROFANITY_ERROR_MESSAGE,
     };
   }
 
@@ -956,8 +976,23 @@ export function advancePhase(
     const displayOptions = buildDisplayOptions(
       decoyEntries,
       question.correctAnswer,
-      rng
+      rng,
+      room.players
     );
+
+    const shownAuthorIds = new Set();
+    for (const opt of displayOptions) {
+      if (opt.isReal || !Array.isArray(opt.authorIds)) continue;
+      for (const authorId of opt.authorIds) {
+        shownAuthorIds.add(authorId);
+      }
+    }
+    for (const authorId of shownAuthorIds) {
+      const author = room.players.get(authorId);
+      if (author) {
+        author.shownCount = (author.shownCount || 0) + 1;
+      }
+    }
 
     room.currentRound.displayOptions = displayOptions;
     room.phase = PHASES.VOTING;
@@ -1149,6 +1184,7 @@ export function resetRoomForPlayAgain(room) {
       continue;
     }
     player.score = 0;
+    player.shownCount = 0;
     player.stats = {
       correctCount: 0,
       wrongCount: 0,

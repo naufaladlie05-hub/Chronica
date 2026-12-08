@@ -19,13 +19,28 @@ import {
   MAX_PLAYERS_PER_ROOM,
   PIN_ALPHABET,
   PRIMARY_COLOR_HEXES,
+  ROOM_IDLE_TTL_MS,
   SECONDARY_COLOR_HEXES,
   clearAllRooms,
   createRoom,
   deleteRoom,
   getRoom,
+  listActiveRoomsCount,
   parseColorPaletteInput,
+  sweepStaleRooms,
 } from "../src/game/roomManager.js";
+import {
+  PROFANITY_CACHE_TTL_MS,
+  PROFANITY_ERROR_MESSAGE,
+  containsProfanity,
+  containsProfanitySync,
+  getProfanityCacheStatus,
+  normalizeForFilter,
+  refreshBannedWordsCache,
+  resetProfanityFilterCache,
+  setBannedWordsCacheForTest,
+  setBannedWordsLoaderForTest,
+} from "../src/game/profanityFilter.js";
 import {
   PHASES,
   REVEAL_ANSWER_VERDICT_DURATION_MS,
@@ -319,6 +334,7 @@ describe("Suite 2: scoringEngine.js", () => {
 describe("Suite 3: roomManager.js & gameEngine.js", () => {
   afterEach(() => {
     clearAllRooms();
+    resetProfanityFilterCache();
   });
 
   const sampleQuiz = {
@@ -626,8 +642,8 @@ describe("Suite 3: roomManager.js & gameEngine.js", () => {
     clearRevealTimer(room);
   });
 
-  it("membatasi maksimal 8 pemain per room Mode Tipu-Tipu", () => {
-    assert.equal(MAX_PLAYERS_PER_ROOM, 8);
+  it("membatasi maksimal 12 pemain per room Mode Tipu-Tipu", () => {
+    assert.equal(MAX_PLAYERS_PER_ROOM, 12);
     const room = createRoom({
       hostSocketId: "h_cap",
       teacherId: "t_cap",
@@ -647,10 +663,323 @@ describe("Suite 3: roomManager.js & gameEngine.js", () => {
     for (let i = 1; i <= MAX_PLAYERS_PER_ROOM; i += 1) {
       const res = joinPlayer(room, { socketId: `s_${i}`, nickname: `Siswa ${i}` });
       assert.equal(res.ok, true);
+      assert.equal(res.player.shownCount, 0);
     }
 
-    const extra = joinPlayer(room, { socketId: "s_9", nickname: "Siswa 9" });
+    const extra = joinPlayer(room, { socketId: "s_13", nickname: "Siswa 13" });
     assert.equal(extra.ok, false);
     assert.equal(extra.code, "ROOM_FULL");
+  });
+
+  it("membersihkan room Mode Tipu-Tipu yang idle > 30 menit di semua fase", () => {
+    assert.equal(ROOM_IDLE_TTL_MS, 30 * 60 * 1000);
+
+    const baseTime = 1_000_000_000;
+    const quiz = {
+      id: "q_ttl",
+      title: "Uji Idle TTL",
+      questions: [{ id: "qt1", questionText: "Q1?", correctAnswer: "A1" }],
+    };
+
+    const activeRoom = createRoom({ hostSocketId: "h_act", teacherId: "t1", quiz });
+    activeRoom.startedAt = new Date(baseTime);
+    activeRoom.lastActivityAt = baseTime + 15 * 60 * 1000;
+
+    const idleLobbyRoom = createRoom({ hostSocketId: "h_lob", teacherId: "t2", quiz });
+    idleLobbyRoom.startedAt = new Date(baseTime);
+    idleLobbyRoom.lastActivityAt = baseTime;
+
+    const idlePlayingRoom = createRoom({ hostSocketId: "h_ply", teacherId: "t3", quiz });
+    idlePlayingRoom.phase = PHASES.WRITING_DECOY;
+    idlePlayingRoom.startedAt = new Date(baseTime);
+    idlePlayingRoom.lastActivityAt = baseTime;
+
+    const removed = sweepStaleRooms(baseTime + 31 * 60 * 1000);
+    assert.equal(removed, 2);
+    assert.equal(getRoom(activeRoom.pin), activeRoom);
+    assert.equal(getRoom(idleLobbyRoom.pin), null);
+    assert.equal(getRoom(idlePlayingRoom.pin), null);
+    assert.equal(listActiveRoomsCount(), 1);
+  });
+});
+
+describe("Suite 4: 3 Populer + 2 Fair Random Rotation", () => {
+  afterEach(() => {
+    clearAllRooms();
+    resetProfanityFilterCache();
+  });
+
+  it("mendahulukan minShownCount terendah pada tie-breaker Top-3 dan slot 4-5 Fair Random", () => {
+    // 1 jawaban populer (count=3), 1 jawaban populer kedua (count=2), dan 6 jawaban unik (count=1)
+    const entries = [
+      { playerId: "p1", rawText: "Populer A", normalizedText: "populer a" },
+      { playerId: "p2", rawText: "Populer A", normalizedText: "populer a" },
+      { playerId: "p3", rawText: "Populer A", normalizedText: "populer a" },
+      { playerId: "p4", rawText: "Populer B", normalizedText: "populer b" },
+      { playerId: "p5", rawText: "Populer B", normalizedText: "populer b" },
+      // Grup count=1 dengan berbagai shownCount; p6 pernah 3x tapi merged dgn p12 (0x) -> minShownCount=0
+      { playerId: "p6", rawText: "Merged Fair", normalizedText: "merged fair" },
+      { playerId: "p12", rawText: "Merged Fair", normalizedText: "merged fair" },
+      { playerId: "p7", rawText: "Baru Nol A", normalizedText: "baru nol a" },
+      { playerId: "p8", rawText: "Baru Nol B", normalizedText: "baru nol b" },
+      { playerId: "p9", rawText: "Sudah Dua", normalizedText: "sudah dua" },
+      { playerId: "p10", rawText: "Sudah Tiga", normalizedText: "sudah tiga" },
+      { playerId: "p11", rawText: "Sudah Satu", normalizedText: "sudah satu" },
+    ];
+
+    // Buat kondisi: p6+p12 adalah grup count=2 (minShownCount=0), tambah satu lagi count=2
+    // Agar teruji:
+    // - Top-3 Populer: Populer A (3), Populer B (2), dan pilih 1 dari dua grup count=2 berdasarkan minShownCount terendah
+    // - Slot 4-5 Fair Random: dari sisa grup count=1, harus prioritaskan minShownCount=0 sebelum 1/2/3
+    const entriesWithTie = [
+      ...entries.filter((e) => e.normalizedText !== "merged fair"),
+      { playerId: "p6", rawText: "Tie Populer Lama", normalizedText: "tie populer lama" },
+      { playerId: "p12", rawText: "Tie Populer Lama", normalizedText: "tie populer lama" },
+      { playerId: "p13", rawText: "Tie Populer Baru", normalizedText: "tie populer baru" },
+      { playerId: "p14", rawText: "Tie Populer Baru", normalizedText: "tie populer baru" },
+      { playerId: "p15", rawText: "Unik Nol C", normalizedText: "unik nol c" },
+    ];
+
+    const playerShownCounts = new Map([
+      ["p1", { shownCount: 2 }],
+      ["p2", { shownCount: 2 }],
+      ["p3", { shownCount: 2 }],
+      ["p4", { shownCount: 1 }],
+      ["p5", { shownCount: 1 }],
+      ["p6", { shownCount: 3 }],
+      ["p12", { shownCount: 2 }], // minShownCount grup Tie Populer Lama = 2
+      ["p13", { shownCount: 4 }],
+      ["p14", { shownCount: 0 }], // minShownCount grup Tie Populer Baru = 0 -> wajib menang tie Top-3!
+      ["p7", { shownCount: 0 }],
+      ["p8", { shownCount: 0 }],
+      ["p9", { shownCount: 2 }],
+      ["p10", { shownCount: 3 }],
+      ["p11", { shownCount: 1 }],
+      ["p15", { shownCount: 0 }],
+    ]);
+
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const options = buildDisplayOptions(
+        entriesWithTie,
+        "Jawaban Asli",
+        createSeededRng(seed),
+        playerShownCounts
+      );
+      const texts = options.map((o) => o.text);
+      assert.equal(options.length, 6);
+      assert.ok(texts.includes("Populer A"));
+      assert.ok(texts.includes("Populer B"));
+      assert.ok(
+        texts.includes("Tie Populer Baru"),
+        "Grup seri count=2 dengan minShownCount=0 harus menang tie-breaker Top-3"
+      );
+      assert.ok(!texts.includes("Sudah Dua"), "Pemain shownCount=2 tidak boleh mengalahkan yang masih 0");
+      assert.ok(!texts.includes("Sudah Tiga"), "Pemain shownCount=3 tidak boleh mengalahkan yang masih 0");
+      assert.ok(!texts.includes("Sudah Satu"), "Pemain shownCount=1 tidak boleh mengalahkan yang masih 0");
+    }
+  });
+
+  it("menaikkan shownCount hanya untuk authorIds decoy tampil di gameEngine & mereset saat play_again", () => {
+    const rng = createSeededRng(2026);
+    const room = createRoom({
+      hostSocketId: "h_rot",
+      teacherId: "t_rot",
+      quiz: {
+        id: "q_rot",
+        title: "Rotasi Adil 10 Pemain",
+        questions: [
+          { id: "qr1", orderIndex: 1, questionText: "Soal 1?", correctAnswer: "Benar 1" },
+          { id: "qr2", orderIndex: 2, questionText: "Soal 2?", correctAnswer: "Benar 2" },
+        ],
+      },
+      settings: { timerEnabled: false },
+    });
+
+    const players = [];
+    for (let i = 1; i <= 10; i += 1) {
+      const res = joinPlayer(room, { socketId: `s_${i}`, nickname: `Pemain ${i}` });
+      assert.equal(res.ok, true);
+      players.push(res.player);
+    }
+
+    startGame(room);
+
+    // Ronde 1: p1 & p2 menulis jawaban identik (populer count=2), p3..p10 menulis jawaban unik (count=1)
+    assert.equal(submitDecoy(room, players[0].playerId, "Tipuan Sama").ok, true);
+    assert.equal(submitDecoy(room, players[1].playerId, "  tipuan sama ").ok, true);
+    for (let i = 2; i < 10; i += 1) {
+      assert.equal(submitDecoy(room, players[i].playerId, `Tipuan Unik ${i + 1}`).ok, true);
+    }
+
+    const voting1 = advancePhase(room, { rng });
+    assert.equal(voting1.ok, true);
+    assert.equal(room.currentRound.displayOptions.length, 6);
+
+    const shownIdsRound1 = new Set();
+    for (const opt of room.currentRound.displayOptions) {
+      if (!opt.isReal) {
+        for (const aid of opt.authorIds) {
+          shownIdsRound1.add(aid);
+        }
+      }
+    }
+
+    // Kedua author dari grup merged "Tipuan Sama" harus naik shownCount-nya (+1)
+    assert.equal(players[0].shownCount, 1);
+    assert.equal(players[1].shownCount, 1);
+    for (const p of players) {
+      assert.equal(p.shownCount, shownIdsRound1.has(p.playerId) ? 1 : 0);
+    }
+
+    // Selesaikan voting Ronde 1 lalu masuk ke Ronde 2
+    const real1 = room.currentRound.displayOptions.find((o) => o.isReal);
+    for (const p of players) {
+      assert.equal(submitVote(room, p.playerId, real1.optionId).ok, true);
+    }
+    assert.equal(advancePhase(room, { rng }).phase, PHASES.REVEALING_ANSWER);
+    assert.equal(advancePhase(room, { rng }).phase, PHASES.ROUND_RECAP);
+    assert.equal(advancePhase(room, { rng }).phase, PHASES.WRITING_DECOY);
+
+    // Ronde 2: semua 10 pemain menulis jawaban unik -> 5 pemain yang belum tampil (shownCount=0) wajib dapat giliran!
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal(submitDecoy(room, players[i].playerId, `Ronde2 Unik ${i + 1}`).ok, true);
+    }
+    const voting2 = advancePhase(room, { rng });
+    assert.equal(voting2.ok, true);
+
+    const shownIdsRound2 = new Set();
+    for (const opt of room.currentRound.displayOptions) {
+      if (!opt.isReal) {
+        for (const aid of opt.authorIds) {
+          shownIdsRound2.add(aid);
+        }
+      }
+    }
+    assert.equal(shownIdsRound2.size, 5);
+
+    // Setiap pemain yang sebelumnya 0 di Ronde 1 harus terpilih di Ronde 2 sehingga min(shownCount) >= 1
+    for (const p of players) {
+      if (!shownIdsRound1.has(p.playerId)) {
+        assert.equal(
+          shownIdsRound2.has(p.playerId),
+          true,
+          `${p.nickname} yang belum tampil di Ronde 1 wajib tampil di Ronde 2`
+        );
+      }
+      assert.ok(p.shownCount >= 1, `${p.nickname} minimal sudah tampil 1x setelah 2 ronde`);
+    }
+
+    // Reset play again harus mengembalikan shownCount = 0 untuk semua pemain
+    const reset = resetRoomForPlayAgain(room);
+    assert.equal(reset.ok, true);
+    for (const p of players) {
+      assert.equal(p.shownCount, 0);
+    }
+  });
+});
+
+describe("Suite 5: profanityFilter.js & Integrasi Game Engine", () => {
+  afterEach(() => {
+    clearAllRooms();
+    resetProfanityFilterCache();
+  });
+
+  it("menormalkan leetspeak, pemisah simbol, dan huruf kembar beruntun tanpa false-positive", () => {
+    assert.equal(normalizeForFilter("  G.o.B.l.O.k  "), "goblok");
+    assert.equal(normalizeForFilter("4nj111ng"), "anjing");
+    assert.equal(normalizeForFilter("b@ng$47"), "bangsat");
+    assert.equal(normalizeForFilter("gobloooook"), "goblok");
+
+    setBannedWordsCacheForTest(["anjing", "goblok", "bangsat", "bego", "kontol"]);
+
+    // Varian wajib tertangkap
+    assert.equal(containsProfanitySync("anjiiiing"), true);
+    assert.equal(containsProfanitySync("g.o.b.l.o.k"), true);
+    assert.equal(containsProfanitySync("goblok!"), true);
+    assert.equal(containsProfanitySync("andi_goblok"), true);
+    assert.equal(containsProfanitySync("pro_g.o.b.l.o.k!"), true);
+    assert.equal(containsProfanitySync("kamu.goblok"), true);
+    assert.equal(containsProfanitySync("4nj111ng"), true);
+    assert.equal(containsProfanitySync("b@ng$47"), true);
+    assert.equal(containsProfanitySync("K0n70L!!"), true);
+
+    // Kata akademik/normal tidak boleh terkena false-positive
+    assert.equal(containsProfanitySync("analisis"), false);
+    assert.equal(containsProfanitySync("konteks sejarah"), false);
+    assert.equal(containsProfanitySync("Sayuti Melik"), false);
+  });
+
+  it("menyegarkan cache TTL 60 detik dan fallback aman ke cache terakhir saat DB gagal", async () => {
+    assert.equal(PROFANITY_CACHE_TTL_MS, 60 * 1000);
+
+    let loadCalls = 0;
+    let shouldFail = false;
+    let currentRows = [{ word: "goblok" }];
+
+    setBannedWordsLoaderForTest(async () => {
+      loadCalls += 1;
+      if (shouldFail) {
+        throw new Error("Simulated Neon timeout");
+      }
+      return currentRows;
+    });
+
+    const t0 = 10_000_000;
+    assert.equal(await refreshBannedWordsCache({ now: t0 }), true);
+    assert.equal(loadCalls, 1);
+    assert.equal(containsProfanitySync("goblok"), true);
+    assert.equal(containsProfanitySync("bacot"), false);
+
+    // Dalam rentang < 60 detik -> tidak hit DB lagi (pakai cache)
+    assert.equal(await refreshBannedWordsCache({ now: t0 + 30_000 }), true);
+    assert.equal(loadCalls, 1);
+
+    // Simulasikan DB menambah kata baru & TTL 60 detik lewat -> DB gagal, harus tetap pakai cache lama
+    currentRows = [{ word: "goblok" }, { word: "bacot" }];
+    shouldFail = true;
+    assert.equal(await refreshBannedWordsCache({ now: t0 + 61_000 }), false);
+    assert.equal(loadCalls, 2);
+    assert.equal(containsProfanitySync("goblok"), true);
+    assert.equal(getProfanityCacheStatus().wordCount, 1);
+
+    // DB pulih kembali setelah backoff -> kata baru langsung aktif
+    shouldFail = false;
+    assert.equal(await containsProfanity("b4c000t", { now: t0 + 70_000 }), true);
+    assert.equal(loadCalls, 3);
+    assert.equal(getProfanityCacheStatus().wordCount, 2);
+  });
+
+  it("menolak nickname dan jawaban palsu kotor pada joinPlayer dan submitDecoy", () => {
+    setBannedWordsCacheForTest(["anjing", "goblok", "bego"]);
+
+    const room = createRoom({
+      hostSocketId: "h_prof",
+      teacherId: "t_prof",
+      quiz: {
+        id: "q_prof",
+        title: "Uji Filter Kata Kasar",
+        questions: [{ id: "qp1", questionText: "Ibu kota?", correctAnswer: "Jakarta" }],
+      },
+      settings: { timerEnabled: false },
+    });
+
+    const badJoin = joinPlayer(room, { socketId: "s_bad", nickname: "4nj111ng!" });
+    assert.equal(badJoin.ok, false);
+    assert.equal(badJoin.code, "PROFANITY_DETECTED");
+    assert.equal(badJoin.message, PROFANITY_ERROR_MESSAGE);
+
+    const p1 = joinPlayer(room, { socketId: "s_1", nickname: "Raka" }).player;
+    const p2 = joinPlayer(room, { socketId: "s_2", nickname: "Sinta" }).player;
+    assert.ok(p1 && p2);
+
+    startGame(room);
+
+    const badDecoy = submitDecoy(room, p1.playerId, "g.o.b.l.o.k banget");
+    assert.equal(badDecoy.ok, false);
+    assert.equal(badDecoy.code, "PROFANITY_DETECTED");
+    assert.equal(badDecoy.message, PROFANITY_ERROR_MESSAGE);
+
+    const safeDecoy = submitDecoy(room, p1.playerId, "analisis konteks");
+    assert.equal(safeDecoy.ok, true);
   });
 });

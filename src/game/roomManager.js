@@ -2,11 +2,11 @@ import crypto from "node:crypto";
 
 // Alfabet PIN 4 huruf kapital (tanpa huruf ambigu I, O, L agar mudah dibaca di proyektor)
 export const PIN_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
-export const MAX_PLAYERS_PER_ROOM = 8;
+export const MAX_PLAYERS_PER_ROOM = 12;
 
-const ROOM_IDLE_TTL_MS = 45 * 60 * 1000;
-const ROOM_MAX_AGE_TTL_MS = 2 * 60 * 60 * 1000;
-const ROOM_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+export const ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
+export const ROOM_MAX_AGE_TTL_MS = 2 * 60 * 60 * 1000;
+export const ROOM_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 // Daftar 8 Warna Primer karakter Redspin.png (badan atas)
 export const PRIMARY_COLOR_HEXES = [
@@ -135,6 +135,7 @@ export function createPlayerRecord({ socketId, nickname, colorPaletteId, student
     colorPaletteId: cleanPalette,
     isConnected: true,
     score: 0,
+    shownCount: 0,
     stats: {
       correctCount: 0,
       wrongCount: 0,
@@ -256,14 +257,13 @@ export function clearAllRooms() {
   rooms.clear();
 }
 
-// Membersihkan room basi/idle secara berkala agar RAM 512MB tetap sehat
+// Membersihkan room basi/idle secara berkala agar RAM tetap stabil saat Expo
 export function sweepStaleRooms(now = Date.now()) {
   let removed = 0;
   for (const [pin, room] of rooms.entries()) {
     const startedMs = room.startedAt ? room.startedAt.getTime() : now;
     const lastMs = room.lastActivityAt || startedMs;
-    const isIdleState = room.phase === "LOBBY" || room.phase === "FINAL_PODIUM";
-    const expiredIdle = isIdleState && now - lastMs > ROOM_IDLE_TTL_MS;
+    const expiredIdle = now - lastMs > ROOM_IDLE_TTL_MS;
     const expiredMaxAge = now - startedMs > ROOM_MAX_AGE_TTL_MS;
     if (expiredIdle || expiredMaxAge) {
       deleteRoom(pin);
